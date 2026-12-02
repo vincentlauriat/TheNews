@@ -243,7 +243,7 @@ Deux niveaux, tous deux iOS uniquement, sans aucune incidence sur macOS :
 | Plié portrait | compact / regular | pile ; au pliage, l'article ouvert reste affiché |
 | Plié paysage | regular / **compact** | `.automatic` (comportement validé le 2026-11-23) |
 | Déplié (portrait ou paysage), iPad | regular / regular | liste + lecteur ; les trois colonnes à partir de 1 080 pt |
-| Demi-plié | — | lecteur seul si un article est ouvert |
+| Demi-plié | — | lecteur seul (`.detailOnly`) : article ouvert, ou accueil « une » hors Alertes |
 
 Déplié à plat, le Briefing et le mode carte se lisent en **page pleine largeur** : colonne liste
 masquée (`.detailOnly`), page (`BriefingEditorialView` ou `ArticleCardPageView`) dans la zone de
@@ -256,6 +256,20 @@ changements de posture (l'utilisateur garde la main sur le bouton des rubriques 
 ne touchent que la *visibilité* des colonnes, jamais la structure de la split view — sinon
 SwiftUI recréerait les vues et la page du pager serait perdue au pliage.
 
+
+### iPhone Duo — demi-plié (mode « flex »)
+
+Principe : **on regarde en haut, on touche en bas**. La colonne de lecture est découpée à la
+pliure (`tabletopCreaseY`), avec une marge de 14 pt de chaque côté de l'arête.
+
+| Rôle | Fichier | Détail |
+|---|---|---|
+| Découpe | `Views/TabletopSplitView.swift` | `TabletopSplit { upper } lower: { … }` : `upper` toujours premier enfant (règle d'identité H1 — le pager n'est jamais recréé au pliage), `lower` ajouté seulement quand la pliure traverse le conteneur ; découpe (`clipShape`) seulement dans ce cas |
+| Haut | `Views/ArticleDetailView.swift` | `readerInShortPane` : article entier en côte à côte (photo à gauche, texte à droite), « Aussi couvert par » masqué |
+| Bas | `Views/TabletopPadView.swift` | Pavé : ◀ / ▶, points et position, favori, partage, Safari, « Aussi couvert par » (ouvre dans l'app), « Ensuite » (3 titres) ; hors du pager, ne glisse pas avec lui |
+| Navigation | `Views/TabletopNavigator.swift` | Type pur (`TabletopNavigatorTests`) : précédent / suivant / position / à suivre sur `vm.orderedArticles` (en mémoire, aucun fetch) |
+| Accueil | `TabletopHomeView` | Sans article : « une » tournante (`TentBillboardView`, 8 s) en haut, liste des titres en bas ; reconstruite quand les identifiants changent |
+| Colonnes | `Views/ReaderLayout.swift` | `wantsTabletopHome` ; un changement de rubrique à posture constante décide comme si la sélection était déjà vidée |
 
 ### iPhone Duo — affiche en tente
 

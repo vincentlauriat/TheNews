@@ -228,6 +228,29 @@ pas de widget sur TV).
   reste signalé "unassigned" (aucun `role` documenté pour lui) — sans conséquence, il n'est utilisé
   qu'à l'export App Store Connect.
 
+### iPhone Duo (pliable) — disposition selon la posture
+
+Deux niveaux, tous deux iOS uniquement, sans aucune incidence sur macOS :
+
+| Niveau | Fichier | Rôle |
+|---|---|---|
+| Posture | `Views/FoldPosture.swift` | `tracksTabletopPosture(isTabletop:)` (posé sur `ContentView`) lit la charnière via `onHingeChange` (iOS 27.1, garde `#if compiler(>=6.4)`) et publie `tabletopCreaseY` (ordonnée de la pliure) dans l'environnement |
+| Colonnes | `Views/ReaderLayout.swift` | Politique pure (testée par `ReaderLayoutTests`) : (classe horizontale, classe verticale, demi-plié) → posture → colonnes visibles de la `NavigationSplitView` |
+| Article | `Views/ArticleDetailView.swift` | Colonne (bornée à 680 pt), côte à côte (paysage peu haut) ou haut / bas de part et d'autre de la pliure |
+
+| Posture | Classes h / v | Colonnes |
+|---|---|---|
+| Plié portrait | compact / regular | pile ; au pliage, l'article ouvert reste affiché |
+| Plié paysage | regular / **compact** | `.automatic` (comportement validé le 2026-11-23) |
+| Déplié (portrait ou paysage), iPad | regular / regular | liste + lecteur ; les trois colonnes à partir de 1 080 pt |
+| Demi-plié | — | lecteur seul si un article est ouvert |
+
+La largeur seule ne distingue pas plié et déplié (plié paysage 678 pt, déplié portrait
+669 pt) : c'est la classe verticale qui tranche. Les décisions ne s'appliquent qu'aux
+changements de posture (l'utilisateur garde la main sur le bouton des rubriques entre deux) et
+ne touchent que la *visibilité* des colonnes, jamais la structure de la split view — sinon
+SwiftUI recréerait les vues et la page du pager serait perdue au pliage.
+
 ### Sync iCloud (SwiftData + CloudKit)
 
 Le `ModelContainer` est configuré avec `ModelConfiguration(cloudKitDatabase: .automatic)` : la sync

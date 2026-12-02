@@ -60,7 +60,10 @@ struct ArticleDetailView: View {
                         header(titleFont: .largeTitle.bold())
                         details
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Colonne de lecture bornée et centrée : en grand écran (iPhone Duo déplié,
+                    // iPad), la ligne garde une longueur lisible au lieu de courir sur 900 pt.
+                    .frame(maxWidth: ReaderLayout.readingWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                     .padding(24)
                 }
             case .sideBySide:

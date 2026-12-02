@@ -78,8 +78,15 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = keepAwake
         }
         .onChange(of: scenePhase) { _, phase in
+            switch phase {
             // Retour au premier plan : la limite batterie a pu expirer en arrière-plan.
-            if phase == .active { updateTentSession() }
+            case .active: updateTentSession()
+            // Verrouillé / quitté : la posture peut changer sans qu'on reçoive d'échantillon
+            // (refermé pendant le verrouillage). On oublie la tente — seule la charnière
+            // pourra la redéclarer — pour ne jamais garder l'affiche ni l'écran allumé à tort.
+            case .background: resetTent()
+            default: break
+            }
         }
         .task(id: tentSession.isShowing) {
             // Limite des 10 min sur batterie : vérifiée périodiquement tant que l'affiche est là.
@@ -429,6 +436,18 @@ struct ContentView: View {
         if let id { openTentArticle(id) }
     }
 
+    /// Abandon silencieux de la tente (passage en arrière-plan) : aucun article ouvert.
+    private func resetTent() {
+        tentReevaluation?.cancel()
+        tentReevaluation = nil
+        tentEntry?.cancel()
+        tentEntry = nil
+        tentDetector = TentPostureDetector()
+        tentSession = TentBillboardSession()
+        tentPool = []
+        UIDevice.current.isBatteryMonitoringEnabled = false
+    }
+
     private var tentPower: TentPower {
         let state = UIDevice.current.batteryState
         return TentPower(
@@ -443,7 +462,8 @@ struct ContentView: View {
 
     /// Tap ou sortie de tente : même chemin qu'une notification (`handle(.article)`), plus le
     /// lecteur forcé — refermer en main ne change pas la posture, `applyLayout` ne passerait pas.
-    /// Article purgé entretemps : `openDeepLink` ne trouve rien et laisse l'app telle quelle.
+    /// Article purgé entretemps : pas de plantage ni de lecteur vide, mais la portée passe sur
+    /// « Tous » (`openDeepLink` recharge avant de constater l'absence).
     private func openTentArticle(_ id: String) {
         vm.openDeepLink(articleID: id, context: modelContext)
         feedSelection = .all

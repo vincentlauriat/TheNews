@@ -123,6 +123,13 @@ enum Strings {
             "swipe_all": "Article suivant",
             "swipe_unread": "Suivant non lu",
             "swipe_footer": "En balayant un article, passer au suivant dans la liste, ou seulement au prochain article non lu.",
+            // Affiche en tente (iPhone Duo)
+            "tent_section": "Affiche en tente",
+            "tent_mode": "En tente",
+            "tent_mode_battery_limited": "Toujours sur secteur, 10 min sur batterie",
+            "tent_mode_unlimited": "Sans limite",
+            "tent_mode_charging_only": "Seulement sur secteur",
+            "tent_footer": "iPhone pliable posé en tente : l'écran extérieur affiche les titres et reste allumé.",
 
             // Groupes de dates
             "group_today": "Aujourd'hui",
@@ -275,6 +282,13 @@ enum Strings {
             "swipe_all": "Next article",
             "swipe_unread": "Next unread",
             "swipe_footer": "When swiping an article, go to the next one in the list, or only to the next unread article.",
+            // Tent billboard (iPhone Duo)
+            "tent_section": "Tent billboard",
+            "tent_mode": "In tent",
+            "tent_mode_battery_limited": "Always when charging, 10 min on battery",
+            "tent_mode_unlimited": "No limit",
+            "tent_mode_charging_only": "Only when charging",
+            "tent_footer": "Foldable iPhone standing as a tent: the cover screen shows headlines and stays awake.",
 
             "group_today": "Today",
             "group_week": "This week",

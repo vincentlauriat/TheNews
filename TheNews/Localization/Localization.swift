@@ -55,6 +55,26 @@ enum ArticleSwipeMode: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Affiche en tente (iPhone Duo)
+
+/// Quand l'affiche en tente de l'iPhone Duo peut rester allumée.
+enum TentBillboardMode: String, CaseIterable, Identifiable {
+    /// Sans limite sur secteur, 10 min sur batterie (défaut).
+    case batteryLimited
+    /// Sans limite, même sur batterie.
+    case unlimited
+    /// Seulement quand l'iPhone est en charge.
+    case chargingOnly
+    var id: String { rawValue }
+    var titleKey: String {
+        switch self {
+        case .batteryLimited: return "tent_mode_battery_limited"
+        case .unlimited:      return "tent_mode_unlimited"
+        case .chargingOnly:   return "tent_mode_charging_only"
+        }
+    }
+}
+
 // MARK: - Affichage des listes d'articles
 
 /// Mode d'affichage des listes d'articles (rubriques classiques, hors écran Briefing
@@ -137,6 +157,12 @@ final class AppSettings {
     }
     var swipeMode: ArticleSwipeMode { ArticleSwipeMode(rawValue: swipeModeRaw) ?? .all }
 
+    /// Mode de l'affiche en tente (iPhone Duo).
+    var tentBillboardModeRaw: String {
+        didSet { UserDefaults.standard.set(tentBillboardModeRaw, forKey: "tentBillboardMode") }
+    }
+    var tentBillboardMode: TentBillboardMode { TentBillboardMode(rawValue: tentBillboardModeRaw) ?? .batteryLimited }
+
     /// Correspondance sémantique des sujets de veille (Foundation Models), en complément du
     /// matching lexical — off par défaut le temps de valider la pertinence perçue vs. le coût
     /// de latence (cf. `SemanticMatchingEngine`, `PLAN.md` Phase F1).
@@ -167,6 +193,7 @@ final class AppSettings {
         briefingEnabled = UserDefaults.standard.bool(forKey: "briefingEnabled")
         briefingHour = UserDefaults.standard.object(forKey: "briefingHour") as? Int ?? 8
         swipeModeRaw = UserDefaults.standard.string(forKey: "swipeMode") ?? ArticleSwipeMode.all.rawValue
+        tentBillboardModeRaw = UserDefaults.standard.string(forKey: "tentBillboardMode") ?? TentBillboardMode.batteryLimited.rawValue
         smartAlertsEnabled = UserDefaults.standard.bool(forKey: "smartAlertsEnabled")
         articleDisplayModeRaw = UserDefaults.standard.string(forKey: "articleDisplayMode") ?? ArticleDisplayMode.list.rawValue
         digestLengthRaw = UserDefaults.standard.string(forKey: "digestLength") ?? DigestLength.concise.rawValue

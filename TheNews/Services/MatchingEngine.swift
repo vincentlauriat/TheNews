@@ -6,7 +6,7 @@ import Foundation
 /// alertes en tâche de fond (phase 4).
 enum MatchingEngine {
     /// Normalise une chaîne pour la comparaison (minuscules, sans diacritiques).
-    static func normalize(_ s: String) -> String {
+    nonisolated static func normalize(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr"))
     }
 
@@ -20,6 +20,21 @@ enum MatchingEngine {
                 return !needle.isEmpty && haystack.contains(needle)
             }
         }
+    }
+
+    /// Mots-clés normalisés (minuscules, sans accents, sans espaces de bord) des sujets
+    /// actifs, sous forme de valeurs `Sendable` pour un calcul hors du MainActor.
+    static func activeNeedles<S: Sequence>(_ topics: S) -> [String] where S.Element == WatchTopic {
+        topics.filter(\.isEnabled).flatMap(\.keywords)
+            .map { normalize($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Variante sans modèle SwiftData de `isMatch`, utilisable en tâche de fond :
+    /// `needles` vient de `activeNeedles`.
+    nonisolated static func matches(title: String, summary: String, needles: [String]) -> Bool {
+        let haystack = normalize(title + " " + summary)
+        return needles.contains { haystack.contains($0) }
     }
 
     /// L'article correspond-il à au moins un des sujets actifs ?

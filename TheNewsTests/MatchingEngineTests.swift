@@ -52,4 +52,27 @@ final class MatchingEngineTests: XCTestCase {
         let topic = makeTopic(["   "])
         XCTAssertFalse(MatchingEngine.isMatch(article, topics: [topic]))
     }
+
+    /// La variante hors MainActor (recomptage du badge Alertes) doit donner le même verdict
+    /// que `isMatch` : sujets désactivés et mots-clés vides exclus, accents ignorés.
+    func testBackgroundMatchAgreesWithIsMatch() {
+        let topics = [
+            makeTopic(["Écologie", "   "]),
+            makeTopic(["football"], isEnabled: false),
+        ]
+        let needles = MatchingEngine.activeNeedles(topics)
+        XCTAssertEqual(needles.count, 1)
+        let cases: [(String, String)] = [
+            ("L'ecologie au sommet", ""), ("Sans rapport", "Un mot sur l'écologie"),
+            ("Le football ce soir", ""), ("Rien à voir", ""),
+        ]
+        for (title, summary) in cases {
+            let article = makeArticle(title: title, summary: summary)
+            XCTAssertEqual(
+                MatchingEngine.matches(title: title, summary: summary, needles: needles),
+                MatchingEngine.isMatch(article, topics: topics),
+                title
+            )
+        }
+    }
 }

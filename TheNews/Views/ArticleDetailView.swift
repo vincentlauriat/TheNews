@@ -22,8 +22,10 @@ struct ArticleDetailView: View {
     @State private var imageSaveFeedback: String?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.tabletopCreaseY) private var tabletopCreaseY
-    /// Cadre global de la vue, comparé à la pliure pour découper haut / bas.
-    @State private var globalFrame: CGRect = .zero
+    /// Bornes verticales globales de la vue, comparées à la pliure pour découper haut / bas.
+    /// Volontairement sans l'abscisse : pendant un swipe du pager, `minX` change à chaque
+    /// image et réévaluait les deux pages visibles 60 à 120 fois par seconde.
+    @State private var globalSpan = VerticalSpan()
     #endif
 
     /// Disposition de lecture selon la posture de l'appareil (iPhone Duo notamment).
@@ -39,8 +41,8 @@ struct ArticleDetailView: View {
 
     private var layout: Layout {
         #if os(iOS)
-        if let crease = tabletopCreaseY, globalFrame.minY < crease, crease < globalFrame.maxY {
-            return .tabletop(top: crease - globalFrame.minY, bottom: globalFrame.maxY - crease)
+        if let crease = tabletopCreaseY, globalSpan.minY < crease, crease < globalSpan.maxY {
+            return .tabletop(top: crease - globalSpan.minY, bottom: globalSpan.maxY - crease)
         }
         if verticalSizeClass == .compact { return .sideBySide }
         #endif
@@ -116,7 +118,10 @@ struct ArticleDetailView: View {
             }
         }
         #if os(iOS)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { globalFrame = $0 }
+        .onGeometryChange(for: VerticalSpan.self) { proxy in
+            let frame = proxy.frame(in: .global)
+            return VerticalSpan(minY: frame.minY, maxY: frame.maxY)
+        } action: { globalSpan = $0 }
         #endif
         .navigationTitle(article.title)
         #if os(iOS)
@@ -297,3 +302,11 @@ struct ArticleDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+#if os(iOS)
+/// Étendue verticale globale d'une vue (cf. `ArticleDetailView.globalSpan`).
+private struct VerticalSpan: Equatable {
+    var minY: CGFloat = 0
+    var maxY: CGFloat = 0
+}
+#endif

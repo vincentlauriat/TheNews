@@ -7,7 +7,7 @@ struct FeedsSidebarView: View {
     @Environment(AppSettings.self) private var settings
     @Query(sort: \FeedSubscription.subscribedAt) private var subscriptions: [FeedSubscription]
     @Query private var topics: [WatchTopic]
-    @Query(filter: #Predicate<Article> { !$0.isRead }) private var unread: [Article]
+    @Environment(\.modelContext) private var modelContext
     @Binding var selection: FeedSelection?
     @Binding var showingManage: Bool
 
@@ -24,18 +24,20 @@ struct FeedsSidebarView: View {
     private var hasSubscriptions: Bool { subscriptions.contains { Feed.byID($0.feedID) != nil } }
 
     /// Nombre d'articles non lus correspondant à un sujet de veille (parmi les rubriques
-    /// suivies) — mis en cache, recalculé de façon asynchrone (cf. `.task(id:)` sur `body`)
-    /// plutôt qu'en propriété calculée synchrone. `unread` peut compter des centaines
-    /// d'articles ; passer chacun dans `MatchingEngine.isMatch` (normalisation + repli
-    /// diacritique par mot-clé) directement dans `body` coûtait assez cher pour geler
-    /// l'animation du pager iOS à chaque swipe (chaque article lu change `unread`, donc
-    /// redéclenche ce recalcul pendant que `ArticlePagerView` finalise la page).
+    /// suivies), recalculé **hors du MainActor** dans un `ModelContext` d'arrière-plan.
+    /// Mesuré sur iPhone : un `@Query` sur tous les non-lus, refetché puis filtré par
+    /// `MatchingEngine` sur le fil principal à chaque article marqué lu, gelait l'écran
+    /// ~240 ms juste après chaque swipe du pager.
     @State private var alertsUnreadCount = 0
 
-    /// Signature bon marché (identifiants seulement, aucun traitement de chaîne) utilisée
-    /// pour ne redéclencher `recomputeAlertsUnreadCount()` que quand une de ces listes change.
+    /// Incrémenté à chaque sauvegarde SwiftData (un article marqué lu, un refresh) :
+    /// redéclenche le recomptage, qui ne voit que des données sauvegardées.
+    @State private var saveTick = 0
+
+    /// Signature bon marché des entrées du recomptage (sujets, rubriques, sauvegardes).
     private var matchSignature: [String] {
-        topics.map(\.id) + subscriptions.map(\.feedID) + unread.map(\.id)
+        topics.map { "\($0.id)|\($0.isEnabled)|\($0.keywords.joined(separator: ","))" }
+            + subscriptions.map(\.feedID) + ["\(saveTick)"]
     }
 
     var body: some View {
@@ -90,6 +92,11 @@ struct FeedsSidebarView: View {
         .task(id: matchSignature) {
             await recomputeAlertsUnreadCount()
         }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: ModelContext.didSave) {
+                saveTick &+= 1
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .automatic) {
                 Button {
@@ -103,9 +110,24 @@ struct FeedsSidebarView: View {
     }
 
     private func recomputeAlertsUnreadCount() async {
-        let active = topics.filter(\.isEnabled)
-        guard !active.isEmpty else { alertsUnreadCount = 0; return }
+        let needles = MatchingEngine.activeNeedles(topics)
+        guard !needles.isEmpty else { alertsUnreadCount = 0; return }
+        // Regroupe les sauvegardes rapprochées (swipes successifs) en un seul recomptage.
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
         let subs = Set(subscriptions.map(\.feedID))
-        alertsUnreadCount = unread.filter { subs.contains($0.feedID) && MatchingEngine.isMatch($0, topics: active) }.count
+        let container = modelContext.container
+        let count = await Task.detached(priority: .utility) { () -> Int in
+            let background = ModelContext(container)
+            let rows = (try? background.fetch(FetchDescriptor<Article>(
+                predicate: #Predicate { !$0.isRead }
+            ))) ?? []
+            return rows.filter {
+                subs.contains($0.feedID)
+                    && MatchingEngine.matches(title: $0.title, summary: $0.summary, needles: needles)
+            }.count
+        }.value
+        guard !Task.isCancelled else { return }
+        alertsUnreadCount = count
     }
 }

@@ -67,7 +67,11 @@ struct ContentView: View {
             Task { await vm.refresh(context: modelContext, lang: settings.effectiveLang) }
         }
         .onChange(of: selectedId) { _, id in
-            guard let id, let article = vm.articles.first(where: { $0.id == id }) else { return }
+            // Garde : un swipe du pager a déjà sélectionné l'article (`vm.select`), puis
+            // `selectedId` le suit (onChange ci-dessous) — sans ce garde, chaque swipe
+            // sélectionnait deux fois et invalidait la vue et la liste une seconde fois.
+            guard let id, vm.selectedArticle?.id != id,
+                  let article = vm.articles.first(where: { $0.id == id }) else { return }
             vm.select(article)
         }
         .onChange(of: vm.selectedArticle?.id) { _, id in

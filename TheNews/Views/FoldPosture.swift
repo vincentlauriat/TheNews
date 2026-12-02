@@ -25,6 +25,9 @@ extension EnvironmentValues {
 /// Observe la charnière et la taille de la fenêtre, puis publie `tabletopCreaseY` dans
 /// l'environnement de toute la hiérarchie. À poser une seule fois, à la racine.
 private struct TabletopPostureModifier: ViewModifier {
+    /// Reflète la posture demi-pliée vers l'appelant (qui, placé au-dessus du modificateur,
+    /// ne voit pas `tabletopCreaseY` dans son propre environnement).
+    var isTabletop: Binding<Bool>?
     @State private var hingePartiallyOpen = false
     @State private var windowSize: CGSize = .zero
 
@@ -46,6 +49,9 @@ private struct TabletopPostureModifier: ViewModifier {
                 }
         )
         .animation(.smooth, value: creaseY)
+        .onChange(of: creaseY != nil, initial: true) { _, tabletop in
+            isTabletop?.wrappedValue = tabletop
+        }
     }
 
     /// `onHingeChange` n'existe que dans le SDK iOS 27.1 (Xcode 27, Swift 6.4) : le garde de
@@ -69,8 +75,9 @@ private struct TabletopPostureModifier: ViewModifier {
 
 extension View {
     /// Active la détection de la posture « demi-plié paysage » (cf. `tabletopCreaseY`).
-    func tracksTabletopPosture() -> some View {
-        modifier(TabletopPostureModifier())
+    /// `isTabletop` (optionnel) reçoit la posture pour les décisions prises au-dessus.
+    func tracksTabletopPosture(isTabletop: Binding<Bool>? = nil) -> some View {
+        modifier(TabletopPostureModifier(isTabletop: isTabletop))
     }
 }
 #endif

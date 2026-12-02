@@ -18,7 +18,13 @@ struct ContentView: View {
     private static let launchRefreshInterval: TimeInterval = 15 * 60
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var isTabletop = false
     @State private var showingSettings = false
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var windowWidth: CGFloat = 0
     #endif
 
     var body: some View {
@@ -27,7 +33,21 @@ struct ContentView: View {
         .task { await requestNotificationsIfNeeded() }
         #if os(iOS)
         .task { await listenForWatchOpenRequests() }
-        .tracksTabletopPosture()   // iPhone Duo demi-plié en paysage → cf. ArticleDetailView
+        .tracksTabletopPosture(isTabletop: $isTabletop)   // iPhone Duo demi-plié → cf. ArticleDetailView
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            let previousWidth = windowWidth
+            windowWidth = width
+            if previousWidth == 0 {
+                // Première mesure = lancement : la largeur est enfin connue.
+                applyPosture(from: nil, to: posture)
+            } else if posture == .unfolded,
+                      (previousWidth >= ReaderLayout.threeColumnMinWidth) != (width >= ReaderLayout.threeColumnMinWidth) {
+                // Redimensionnement iPad qui franchit le seuil des trois colonnes : la classe de
+                // taille change avant la largeur, la décision prise alors l'a été sur l'ancienne.
+                applyPosture(from: nil, to: posture)
+            }
+        }
+        .onChange(of: posture) { old, new in applyPosture(from: old, to: new) }
         #endif
         #if os(macOS)
         .task { await runPeriodicRefresh() }
@@ -183,7 +203,12 @@ struct ContentView: View {
             }
         }
         #else
-        NavigationSplitView {
+        // Une seule structure quelle que soit la taille (cf. `ReaderLayout`) : plier / déplier
+        // l'iPhone Duo ne change que les bindings de visibilité, jamais l'arbre de vues.
+        NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $preferredCompactColumn
+        ) {
             sidebar
         } content: {
             if feedSelection == .alerts {
@@ -202,6 +227,37 @@ struct ContentView: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    private var posture: ReaderLayout.Posture {
+        ReaderLayout.posture(
+            horizontal: horizontalSizeClass == .regular ? .regular : .compact,
+            vertical: verticalSizeClass == .regular ? .regular : .compact,
+            isTabletop: isTabletop
+        )
+    }
+
+    /// Pliage / dépliage / demi-pliage (iPhone Duo) ou redimensionnement (iPad) : déplié, liste
+    /// + lecteur ; plié paysage, comportement système ; demi-plié, lecteur sur les deux écrans ;
+    /// plié portrait, on reste sur l'article ouvert au lieu de revenir à la liste.
+    private func applyPosture(from: ReaderLayout.Posture?, to: ReaderLayout.Posture) {
+        guard windowWidth > 0 else { return }   // lancement : attendre la première mesure
+        let hasSelection = vm.selectedArticle != nil
+        if let columns = ReaderLayout.columnsOnTransition(
+            from: from, to: to, windowWidth: windowWidth, hasSelection: hasSelection
+        ) {
+            switch columns {
+            case .all: columnVisibility = .all
+            case .listAndReader: columnVisibility = .doubleColumn
+            case .readerOnly: columnVisibility = .detailOnly
+            case .system: columnVisibility = .automatic
+            }
+        }
+        if ReaderLayout.compactColumnAfterFolding(from: from, to: to, hasSelection: hasSelection) == .reader {
+            preferredCompactColumn = .detail
+        }
+    }
+    #endif
 
     private var sidebar: some View {
         FeedsSidebarView(selection: $feedSelection, showingManage: $showingManage)

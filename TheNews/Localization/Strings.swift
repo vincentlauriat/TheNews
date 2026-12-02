@@ -48,6 +48,10 @@ enum Strings {
             "digest_tone_wire": "Dépêche",
             "digest_count": "Articles pris en compte",
             "also_covered": "Aussi couvert par…",
+            "up_next": "Ensuite",
+            "previous_article": "Article précédent",
+            "next_article": "Article suivant",
+            "article_position": "Article %d sur %d",
 
             // Rubriques
             "all_feeds": "Tous les articles",
@@ -179,6 +183,10 @@ enum Strings {
             // Article
             "read_article": "Read article",
             "also_covered": "Also covered by…",
+            "up_next": "Up next",
+            "previous_article": "Previous article",
+            "next_article": "Next article",
+            "article_position": "Article %d of %d",
             "share": "Share",
             "save_image_confirm_title": "Save image to Photos?",
             "save_image_action": "Save",

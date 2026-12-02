@@ -26,7 +26,7 @@ enum ReaderLayout {
         /// Déplié à plat (ou iPad) : place pour la liste et le lecteur.
         case unfolded
         /// Demi-plié en paysage : le lecteur occupe les deux écrans de part et d'autre de la
-        /// pliure (cf. `ArticleDetailView`, disposition `tabletop`).
+        /// pliure (article en haut, pavé de commande en bas).
         case tabletop
     }
 
@@ -66,29 +66,43 @@ enum ReaderLayout {
         posture == .unfolded && wantsPage
     }
 
+    /// Accueil demi-plié (« une » de la rubrique en haut, liste des titres en bas) affiché dans
+    /// la zone de lecture quand aucun article n'est ouvert — sauf pour les Alertes, qui gardent
+    /// la liste + le lecteur.
+    static func showsTabletopHome(posture: Posture, isAlerts: Bool, hasSelection: Bool) -> Bool {
+        posture == .tabletop && !isAlerts && !hasSelection
+    }
+
     /// Colonnes voulues pour une posture, ou `nil` en largeur compacte (pile gérée par
     /// `compactColumnAfterFolding`). `wantsPage` : la rubrique / le mode se lisent en page
-    /// (Briefing, mode carte).
-    static func columns(for posture: Posture, wantsPage: Bool = false, windowWidth: CGFloat, hasSelection: Bool) -> Columns? {
+    /// (Briefing, mode carte). `wantsTabletopHome` : l'accueil demi-plié s'applique
+    /// (cf. `showsTabletopHome`), le lecteur seul prend alors les deux écrans.
+    static func columns(
+        for posture: Posture, wantsPage: Bool = false, wantsTabletopHome: Bool = false,
+        windowWidth: CGFloat, hasSelection: Bool
+    ) -> Columns? {
         if showsPage(posture: posture, wantsPage: wantsPage) { return .readerOnly }
         switch posture {
         case .compact: return nil
         case .shortLandscape: return .system
         case .unfolded: return windowWidth >= threeColumnMinWidth ? .all : .listAndReader
-        case .tabletop: return hasSelection ? .readerOnly : .listAndReader
+        case .tabletop: return (hasSelection || wantsTabletopHome) ? .readerOnly : .listAndReader
         }
     }
 
     /// Colonnes à imposer quand la posture ou le mode de lecture (page ou non) change, ou
     /// `nil` pour ne rien imposer. N'agit qu'aux transitions : entre deux, l'utilisateur garde
-    /// la main sur le bouton des rubriques.
+    /// la main sur le bouton des rubriques. Passer des Alertes à une autre rubrique en restant
+    /// demi-plié (`wantedTabletopHome` → `wantsTabletopHome`) compte comme une transition.
     static func columnsOnTransition(
         from: Posture?, to: Posture,
         wantedPage: Bool = false, wantsPage: Bool = false,
+        wantedTabletopHome: Bool = false, wantsTabletopHome: Bool = false,
         windowWidth: CGFloat, hasSelection: Bool
     ) -> Columns? {
-        guard from != to || wantedPage != wantsPage else { return nil }
-        return columns(for: to, wantsPage: wantsPage, windowWidth: windowWidth, hasSelection: hasSelection)
+        guard from != to || wantedPage != wantsPage || wantedTabletopHome != wantsTabletopHome else { return nil }
+        return columns(for: to, wantsPage: wantsPage, wantsTabletopHome: wantsTabletopHome,
+                       windowWidth: windowWidth, hasSelection: hasSelection)
     }
 
     /// Colonne à afficher après un pliage vers la largeur compacte : on garde l'article ouvert

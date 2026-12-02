@@ -69,7 +69,7 @@ lus »**), apparence & langue (fr/en).
 | Rafraîchissement en tâche de fond | 30 min | `BGAppRefreshTask` |
 | Widget d'écran d'accueil | ✅ | ✅ |
 | **App compagnon Apple Watch** | — | ✅ |
-| **iPhone Duo** : lecture adaptée à la posture (paysage plié, demi-plié image + titre en haut) ; déplié, liste et article côte à côte, Briefing en page « une » et cartes en pleine largeur, l'article reste ouvert au pliage ; **posé en tente, l'écran de façade devient une affiche** (photos et titres qui défilent, toucher ou refermer ouvre l'article) | — | ✅ |
+| **iPhone Duo** : lecture adaptée à la posture (paysage plié) ; **demi-plié, on regarde en haut et on touche en bas** (article sur l'écran dressé, pavé de commandes sur l'écran à plat, « une » tournante sans article ouvert) ; déplié, liste et article côte à côte, Briefing en page « une » et cartes en pleine largeur, l'article reste ouvert au pliage ; **posé en tente, l'écran de façade devient une affiche** (photos et titres qui défilent, toucher ou refermer ouvre l'article) | — | ✅ |
 | Sync iCloud (SwiftData + CloudKit) | ✅ | ✅ |
 | Écran de veille (embarqué, auto-update) | ✅ | — |
 

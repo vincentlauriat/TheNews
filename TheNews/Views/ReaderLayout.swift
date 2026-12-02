@@ -92,14 +92,17 @@ enum ReaderLayout {
 
     /// Colonnes à imposer quand la posture ou le mode de lecture (page ou non) change, ou
     /// `nil` pour ne rien imposer. N'agit qu'aux transitions : entre deux, l'utilisateur garde
-    /// la main sur le bouton des rubriques.
+    /// la main sur le bouton des rubriques. Passer des Alertes à une autre rubrique en restant
+    /// demi-plié (`wantedTabletopHome` → `wantsTabletopHome`) compte comme une transition.
     static func columnsOnTransition(
         from: Posture?, to: Posture,
         wantedPage: Bool = false, wantsPage: Bool = false,
+        wantedTabletopHome: Bool = false, wantsTabletopHome: Bool = false,
         windowWidth: CGFloat, hasSelection: Bool
     ) -> Columns? {
-        guard from != to || wantedPage != wantsPage else { return nil }
-        return columns(for: to, wantsPage: wantsPage, windowWidth: windowWidth, hasSelection: hasSelection)
+        guard from != to || wantedPage != wantsPage || wantedTabletopHome != wantsTabletopHome else { return nil }
+        return columns(for: to, wantsPage: wantsPage, wantsTabletopHome: wantsTabletopHome,
+                       windowWidth: windowWidth, hasSelection: hasSelection)
     }
 
     /// Colonne à afficher après un pliage vers la largeur compacte : on garde l'article ouvert

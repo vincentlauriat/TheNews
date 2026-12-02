@@ -46,7 +46,7 @@ struct ContentView: View {
                 TentBillboardView(
                     articles: tentPool,
                     onCurrentChange: { tentSession.show(articleID: $0) },
-                    onTap: { if let id = tentSession.tap() { openTentArticle(id) } }
+                    onTap: { if let id = tentSession.tap() { openArticleAnywhere(id) } }
                 )
                 .transition(.opacity)
             }
@@ -283,28 +283,37 @@ struct ContentView: View {
             }
         } detail: {
             // Le pager en premier et indépendant de la taille : plier / déplier ne doit jamais
-            // le recréer (perte de la page en cours). Seul le contenu « sans article » dépend
-            // de la posture : page pleine largeur une fois déplié, sinon l'invite habituelle.
-            if vm.selectedArticle != nil {
-                ArticlePagerView(vm: vm)   // swipe horizontal entre articles
-                    .toolbar {
-                        if showsPage {
-                            ToolbarItem(placement: .topBarLeading) {
-                                Button {
-                                    closeArticle()
-                                } label: {
-                                    Label(vm.title(settings.t), systemImage: "chevron.backward")
-                                        .labelStyle(.titleAndIcon)
+            // le recréer (perte de la page en cours). `TabletopSplit` le garde en premier enfant
+            // dans toutes les postures (demi-plié : volet haut, pavé de commande dessous ;
+            // sinon : toute la hauteur). Seul le contenu « sans article » dépend de la posture :
+            // page pleine largeur une fois déplié, accueil demi-plié, sinon l'invite habituelle.
+            if let selected = vm.selectedArticle {
+                TabletopSplit {
+                    ArticlePagerView(vm: vm)   // swipe horizontal entre articles
+                        .toolbar {
+                            // Demi-plié aussi : seul chemin vers l'accueil (« une » + titres).
+                            if showsPage || posture == .tabletop {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button {
+                                        closeArticle()
+                                    } label: {
+                                        Label(vm.title(settings.t), systemImage: "chevron.backward")
+                                            .labelStyle(.titleAndIcon)
+                                    }
                                 }
                             }
                         }
-                    }
+                } lower: {
+                    TabletopPadView(vm: vm, article: selected, onOpenAnywhere: openArticleAnywhere)
+                }
             } else if showsPage {
                 if feedSelection == .briefing {
                     BriefingEditorialView(vm: vm, onOpen: openFromPage)
                 } else {
                     ArticleCardPageView(vm: vm, onOpen: openFromPage)
                 }
+            } else if showsTabletopHome {
+                TabletopHomeView(vm: vm, onOpen: openArticleAnywhere)
             } else {
                 EmptySelectionView()
             }
@@ -332,12 +341,25 @@ struct ContentView: View {
 
     private var showsPage: Bool { ReaderLayout.showsPage(posture: posture, wantsPage: wantsPage) }
 
+    /// Demi-plié hors Alertes : sans article ouvert, l'accueil (« une » + titres) prend les deux
+    /// écrans (lecteur seul). Faux à plat, pour ne rien changer hors demi-pliage.
+    private var wantsTabletopHome: Bool { posture == .tabletop && feedSelection != .alerts }
+
+    private var showsTabletopHome: Bool {
+        ReaderLayout.showsTabletopHome(
+            posture: posture, isAlerts: feedSelection == .alerts, hasSelection: vm.selectedArticle != nil
+        )
+    }
+
     private struct LayoutState: Equatable {
         var posture: ReaderLayout.Posture
         var wantsPage: Bool
+        var wantsTabletopHome: Bool
     }
 
-    private var layoutState: LayoutState { LayoutState(posture: posture, wantsPage: wantsPage) }
+    private var layoutState: LayoutState {
+        LayoutState(posture: posture, wantsPage: wantsPage, wantsTabletopHome: wantsTabletopHome)
+    }
 
     /// Changement de posture (pliage / dépliage / demi-pliage de l'iPhone Duo, redimensionnement
     /// iPad) ou de mode de lecture (Briefing, mode carte) : déplié, liste + lecteur ou page
@@ -349,6 +371,7 @@ struct ContentView: View {
         if let columns = ReaderLayout.columnsOnTransition(
             from: from?.posture, to: to.posture,
             wantedPage: from?.wantsPage ?? false, wantsPage: to.wantsPage,
+            wantedTabletopHome: from?.wantsTabletopHome ?? false, wantsTabletopHome: to.wantsTabletopHome,
             windowWidth: windowWidth, hasSelection: hasSelection
         ) {
             switch columns {
@@ -433,7 +456,7 @@ struct ContentView: View {
         let id = tentSession.exitTent(at: Self.uptime)
         UIDevice.current.isBatteryMonitoringEnabled = false
         tentPool = []
-        if let id { openTentArticle(id) }
+        if let id { openArticleAnywhere(id) }
     }
 
     /// Abandon silencieux de la tente (passage en arrière-plan) : aucun article ouvert.
@@ -460,11 +483,12 @@ struct ContentView: View {
         tentSession.update(at: Self.uptime, mode: settings.tentBillboardMode, power: tentPower)
     }
 
-    /// Tap ou sortie de tente : même chemin qu'une notification (`handle(.article)`), plus le
-    /// lecteur forcé — refermer en main ne change pas la posture, `applyLayout` ne passerait pas.
+    /// Tap ou sortie de tente, puce « Aussi couvert par » du pavé demi-plié : même chemin qu'une
+    /// notification (`handle(.article)`), plus le lecteur forcé — refermer en main ne change
+    /// pas la posture, `applyLayout` ne passerait pas.
     /// Article purgé entretemps : pas de plantage ni de lecteur vide, mais la portée passe sur
     /// « Tous » (`openDeepLink` recharge avant de constater l'absence).
-    private func openTentArticle(_ id: String) {
+    private func openArticleAnywhere(_ id: String) {
         vm.openDeepLink(articleID: id, context: modelContext)
         feedSelection = .all
         // Pas de lecteur vide si l'article n'a pas été trouvé.

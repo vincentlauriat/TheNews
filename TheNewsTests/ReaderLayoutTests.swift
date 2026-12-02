@@ -134,4 +134,32 @@ final class ReaderLayoutTests: XCTestCase {
         XCTAssertEqual(L.columns(for: .tabletop, wantsPage: true, wantsTabletopHome: true, windowWidth: 951, hasSelection: false), .readerOnly)
         XCTAssertEqual(L.columns(for: .shortLandscape, wantsPage: true, windowWidth: 678, hasSelection: false), .system)
     }
+
+    /// Entrer en demi-plié sans article ouvert : l'accueil prend les deux écrans.
+    func testEnteringTabletopWithHomeHidesList() {
+        XCTAssertEqual(
+            L.columnsOnTransition(from: .unfolded, to: .tabletop, wantsTabletopHome: true,
+                                  windowWidth: 951, hasSelection: false),
+            .readerOnly
+        )
+    }
+
+    /// Passer des Alertes à une autre rubrique (ou l'inverse) en restant demi-plié change les
+    /// colonnes, même si la posture ne bouge pas.
+    func testSwitchingTabletopHomeWhileHalfFolded() {
+        XCTAssertEqual(
+            L.columnsOnTransition(from: .tabletop, to: .tabletop, wantedTabletopHome: false, wantsTabletopHome: true,
+                                  windowWidth: 951, hasSelection: false),
+            .readerOnly
+        )
+        XCTAssertEqual(
+            L.columnsOnTransition(from: .tabletop, to: .tabletop, wantedTabletopHome: true, wantsTabletopHome: false,
+                                  windowWidth: 951, hasSelection: false),
+            .listAndReader
+        )
+        XCTAssertNil(
+            L.columnsOnTransition(from: .tabletop, to: .tabletop, wantedTabletopHome: true, wantsTabletopHome: true,
+                                  windowWidth: 951, hasSelection: false)
+        )
+    }
 }

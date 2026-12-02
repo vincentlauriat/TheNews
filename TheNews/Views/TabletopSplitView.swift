@@ -48,7 +48,10 @@ struct TabletopSplit<Upper: View, Lower: View>: View {
                 .environment(\.readerInShortPane, panes != nil)
                 .frame(height: panes?.top)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .clipped()
+                // Découpe seulement quand le volet est découpé : à plat, le contenu doit pouvoir
+                // passer sous la barre de navigation comme avant. Même forme dans tous les cas
+                // (seul l'encart change), pour ne pas changer la structure.
+                .clipShape(Rectangle().inset(by: panes == nil ? -10_000 : 0))
             if let panes {
                 lower
                     .frame(height: panes.bottom)
@@ -85,7 +88,9 @@ struct TabletopHomeView: View {
     @State private var shownID: String?
 
     var body: some View {
-        Group {
+        TabletopSplit {
+            // Rubrique vide ou en chargement : le message reste sur l'écran du haut, jamais sur
+            // la pliure.
             if vm.articles.isEmpty {
                 ContentUnavailableView(
                     settings.t("no_items_title"),
@@ -93,16 +98,15 @@ struct TabletopHomeView: View {
                     description: Text(settings.t("no_items_desc"))
                 )
             } else {
-                TabletopSplit {
-                    billboard
-                } lower: {
-                    headlines
-                }
+                billboard
             }
+        } lower: {
+            if !vm.articles.isEmpty { headlines }
         }
         .onAppear(perform: rebuildPool)
-        .onChange(of: vm.articles.count) { rebuildPool() }
-        .onChange(of: vm.selection) { rebuildPool() }
+        // Sur les identifiants, pas sur le nombre : un rafraîchissement garde souvent le même
+        // nombre d'articles (plafond de « Tous ») avec d'autres titres.
+        .onChange(of: vm.orderedArticles.map(\.id)) { rebuildPool() }
     }
 
     @ViewBuilder
@@ -119,6 +123,9 @@ struct TabletopHomeView: View {
                 onCurrentChange: { shownID = $0 },
                 onTap: { if let shownID { open(shownID) } }
             )
+            // Nouvelle liste d'affiches : on repart de la première, pour que `shownID` désigne
+            // toujours l'article réellement à l'écran.
+            .id(pool.map(\.id))
         }
     }
 

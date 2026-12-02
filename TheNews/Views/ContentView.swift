@@ -368,7 +368,11 @@ struct ContentView: View {
     /// écrans ; plié portrait, on reste sur l'article ouvert, sinon sur la liste.
     private func applyLayout(from: LayoutState?, to: LayoutState) {
         guard windowWidth > 0 else { return }   // lancement : attendre la première mesure
-        let hasSelection = vm.selectedArticle != nil
+        // Changement de rubrique dans la même posture (ex. demi-plié → Alertes) : la sélection
+        // ne sera vidée qu'ensuite, de façon asynchrone ; on décide comme si elle l'était déjà.
+        let sectionChanged = from != nil && from?.posture == to.posture
+            && (from?.wantsTabletopHome != to.wantsTabletopHome)
+        let hasSelection = vm.selectedArticle != nil && !sectionChanged
         if let columns = ReaderLayout.columnsOnTransition(
             from: from?.posture, to: to.posture,
             wantedPage: from?.wantsPage ?? false, wantsPage: to.wantsPage,

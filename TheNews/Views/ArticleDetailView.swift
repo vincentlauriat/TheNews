@@ -12,6 +12,8 @@ struct ArticleDetailView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.openURL) private var openURL
     @Environment(\.modelContext) private var modelContext
+    /// Lecteur posé dans le volet haut, court, de l'iPhone Duo demi-plié (cf. `readerInShortPane`).
+    @Environment(\.readerInShortPane) private var inShortPane
     @Bindable var article: Article
 
     /// Articles d'autres sources couvrant le même sujet (calculés on-device).
@@ -21,29 +23,21 @@ struct ArticleDetailView: View {
     @State private var confirmingImageSave = false
     @State private var imageSaveFeedback: String?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.tabletopCreaseY) private var tabletopCreaseY
-    /// Bornes verticales globales de la vue, comparées à la pliure pour découper haut / bas.
-    /// Volontairement sans l'abscisse : pendant un swipe du pager, `minX` change à chaque
-    /// image et réévaluait les deux pages visibles 60 à 120 fois par seconde.
-    @State private var globalSpan = VerticalSpan()
     #endif
 
     /// Disposition de lecture selon la posture de l'appareil (iPhone Duo notamment).
     private enum Layout: Equatable {
         /// Portrait / grand écran : image, titre puis texte, en une colonne qui défile.
         case column
-        /// Paysage de faible hauteur (téléphone plié tenu en paysage) : l'image pleine largeur
-        /// mangeait tout l'écran → image à gauche, titre et texte défilants à droite.
+        /// Paysage de faible hauteur (téléphone plié tenu en paysage, ou volet haut de l'iPhone
+        /// Duo demi-plié) : l'image pleine largeur mangeait tout l'écran → image à gauche, titre
+        /// et texte défilants à droite.
         case sideBySide
-        /// Demi-plié en paysage : image + titre sur l'écran du haut, le reste sur celui du bas.
-        case tabletop(top: CGFloat, bottom: CGFloat)
     }
 
     private var layout: Layout {
+        if inShortPane { return .sideBySide }
         #if os(iOS)
-        if let crease = tabletopCreaseY, globalSpan.minY < crease, crease < globalSpan.maxY {
-            return .tabletop(top: crease - globalSpan.minY, bottom: globalSpan.maxY - crease)
-        }
         if verticalSizeClass == .compact { return .sideBySide }
         #endif
         return .column
@@ -85,44 +79,8 @@ struct ArticleDetailView: View {
                         .padding(20)
                     }
                 }
-            case .tabletop(let top, let bottom):
-                // Marge de part et d'autre de la pliure : rien de lisible sur l'arête.
-                let creaseGap: CGFloat = 14
-                VStack(spacing: 0) {
-                    HStack(alignment: .center, spacing: 20) {
-                        if let url = article.imageURL {
-                            heroImage(url: url, fill: true)
-                                .containerRelativeFrame(.horizontal) { width, _ in width * 0.42 }
-                                .frame(maxHeight: .infinity)
-                        }
-                        header(titleFont: .title.bold())
-                            .minimumScaleFactor(0.7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 12)
-                    .padding(.bottom, creaseGap)
-                    .frame(height: top)
-
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) { details }
-                            .frame(maxWidth: 760, alignment: .leading)
-                            .frame(maxWidth: .infinity)
-                            .padding(.horizontal, 24)
-                            .padding(.top, creaseGap)
-                            .padding(.bottom, 24)
-                    }
-                    .frame(height: bottom)
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
-        #if os(iOS)
-        .onGeometryChange(for: VerticalSpan.self) { proxy in
-            let frame = proxy.frame(in: .global)
-            return VerticalSpan(minY: frame.minY, maxY: frame.maxY)
-        } action: { globalSpan = $0 }
-        #endif
         .navigationTitle(article.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -234,7 +192,8 @@ struct ArticleDetailView: View {
         .font(.subheadline)
         .padding(.top, 4)
 
-        if !related.isEmpty {
+        // Volet court du Duo demi-plié : « Aussi couvert par » passe sur le pavé de commande.
+        if !related.isEmpty && !inShortPane {
             Divider()
             relatedSection
         }
@@ -303,10 +262,16 @@ struct ArticleDetailView: View {
     }
 }
 
-#if os(iOS)
-/// Étendue verticale globale d'une vue (cf. `ArticleDetailView.globalSpan`).
-private struct VerticalSpan: Equatable {
-    var minY: CGFloat = 0
-    var maxY: CGFloat = 0
+/// Indique au lecteur qu'il occupe le volet haut, court, de l'iPhone Duo demi-plié : il prend
+/// alors sa disposition côte à côte et laisse « Aussi couvert par » au pavé de commande. Posé
+/// par le conteneur qui découpe la colonne de détail à la pliure ; `false` partout ailleurs.
+private struct ReaderInShortPaneKey: EnvironmentKey {
+    static let defaultValue = false
 }
-#endif
+
+extension EnvironmentValues {
+    var readerInShortPane: Bool {
+        get { self[ReaderInShortPaneKey.self] }
+        set { self[ReaderInShortPaneKey.self] = newValue }
+    }
+}

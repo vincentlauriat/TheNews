@@ -76,6 +76,21 @@ struct SettingsView: View {
 
             #if os(iOS)
             Section {
+                Picker(settings.t("tent_mode"), selection: $settings.tentBillboardModeRaw) {
+                    ForEach(TentBillboardMode.allCases) { mode in
+                        Text(settings.t(mode.titleKey)).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+            } header: {
+                Text(settings.t("tent_section"))
+            } footer: {
+                Text(settings.t("tent_footer"))
+            }
+            #endif
+
+            #if os(iOS)
+            Section {
                 ForEach(watchFeedGroups, id: \.source.id) { group in
                     DisclosureGroup(group.source.name) {
                         ForEach(group.feeds) { feed in

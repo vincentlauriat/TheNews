@@ -25,10 +25,34 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @State private var windowWidth: CGFloat = 0
+
+    // Affiche en tente (iPhone Duo) : cf. `TentPostureDetector`, `TentBillboardSession`.
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tentDetector = TentPostureDetector()
+    @State private var tentSession = TentBillboardSession()
+    @State private var tentPool: [Article] = []
+    /// Réévaluation à `pendingDeadline` quand la charnière ne publie plus rien (angle immobile).
+    @State private var tentReevaluation: Task<Void, Never>?
+    /// Chargement du lot à l'entrée en tente, annulé si la tente est quittée avant la fin.
+    @State private var tentEntry: Task<Void, Never>?
     #endif
 
     var body: some View {
         splitView
+        #if os(iOS)
+        // Sur la vue partagée, au-dessus des barres d'outils : l'affiche couvre tout l'écran.
+        .overlay {
+            if tentSession.isShowing {
+                TentBillboardView(
+                    articles: tentPool,
+                    onCurrentChange: { tentSession.show(articleID: $0) },
+                    onTap: { if let id = tentSession.tap() { openTentArticle(id) } }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: tentSession.isShowing)
+        #endif
         .task { await loadInitialContentIfNeeded() }
         .task { await requestNotificationsIfNeeded() }
         #if os(iOS)
@@ -39,15 +63,50 @@ struct ContentView: View {
             windowWidth = width
             if previousWidth == 0 {
                 // Première mesure = lancement : la largeur est enfin connue.
-                applyPosture(from: nil, to: posture)
+                applyLayout(from: nil, to: layoutState)
             } else if posture == .unfolded,
                       (previousWidth >= ReaderLayout.threeColumnMinWidth) != (width >= ReaderLayout.threeColumnMinWidth) {
                 // Redimensionnement iPad qui franchit le seuil des trois colonnes : la classe de
                 // taille change avant la largeur, la décision prise alors l'a été sur l'ancienne.
-                applyPosture(from: nil, to: posture)
+                applyLayout(from: nil, to: layoutState)
             }
         }
-        .onChange(of: posture) { old, new in applyPosture(from: old, to: new) }
+        .onChange(of: layoutState) { old, new in applyLayout(from: old, to: new) }
+        .modifier(TentHingeObserver(onSample: ingestTentSample))
+        // Écran maintenu allumé seulement pendant l'affiche, app au premier plan.
+        .onChange(of: tentSession.isShowing && scenePhase == .active, initial: true) { _, keepAwake in
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            // Retour au premier plan : la limite batterie a pu expirer en arrière-plan.
+            case .active: updateTentSession()
+            // Verrouillé / quitté : la posture peut changer sans qu'on reçoive d'échantillon
+            // (refermé pendant le verrouillage). On oublie la tente — seule la charnière
+            // pourra la redéclarer — pour ne jamais garder l'affiche ni l'écran allumé à tort.
+            case .background: resetTent()
+            default: break
+            }
+        }
+        .task(id: tentSession.isShowing) {
+            // Limite des 10 min sur batterie : vérifiée périodiquement tant que l'affiche est là.
+            guard tentSession.isShowing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { break }
+                updateTentSession()
+            }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: UIDevice.batteryStateDidChangeNotification) {
+                updateTentSession()
+            }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+                updateTentSession()
+            }
+        }
         #endif
         #if os(macOS)
         .task { await runPeriodicRefresh() }
@@ -67,7 +126,11 @@ struct ContentView: View {
             Task { await vm.refresh(context: modelContext, lang: settings.effectiveLang) }
         }
         .onChange(of: selectedId) { _, id in
-            guard let id, let article = vm.articles.first(where: { $0.id == id }) else { return }
+            // Garde : un swipe du pager a déjà sélectionné l'article (`vm.select`), puis
+            // `selectedId` le suit (onChange ci-dessous) — sans ce garde, chaque swipe
+            // sélectionnait deux fois et invalidait la vue et la liste une seconde fois.
+            guard let id, vm.selectedArticle?.id != id,
+                  let article = vm.articles.first(where: { $0.id == id }) else { return }
             vm.select(article)
         }
         .onChange(of: vm.selectedArticle?.id) { _, id in
@@ -219,8 +282,29 @@ struct ContentView: View {
                     .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 460)
             }
         } detail: {
+            // Le pager en premier et indépendant de la taille : plier / déplier ne doit jamais
+            // le recréer (perte de la page en cours). Seul le contenu « sans article » dépend
+            // de la posture : page pleine largeur une fois déplié, sinon l'invite habituelle.
             if vm.selectedArticle != nil {
                 ArticlePagerView(vm: vm)   // swipe horizontal entre articles
+                    .toolbar {
+                        if showsPage {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button {
+                                    closeArticle()
+                                } label: {
+                                    Label(vm.title(settings.t), systemImage: "chevron.backward")
+                                        .labelStyle(.titleAndIcon)
+                                }
+                            }
+                        }
+                    }
+            } else if showsPage {
+                if feedSelection == .briefing {
+                    BriefingEditorialView(vm: vm, onOpen: openFromPage)
+                } else {
+                    ArticleCardPageView(vm: vm, onOpen: openFromPage)
+                }
             } else {
                 EmptySelectionView()
             }
@@ -240,11 +324,32 @@ struct ContentView: View {
     /// Pliage / dépliage / demi-pliage (iPhone Duo) ou redimensionnement (iPad) : déplié, liste
     /// + lecteur ; plié paysage, comportement système ; demi-plié, lecteur sur les deux écrans ;
     /// plié portrait, on reste sur l'article ouvert au lieu de revenir à la liste.
-    private func applyPosture(from: ReaderLayout.Posture?, to: ReaderLayout.Posture) {
+    /// Le Briefing et le mode carte se lisent en page pleine largeur une fois déplié (comme sur
+    /// macOS). Les Alertes gardent leur liste dédiée.
+    private var wantsPage: Bool {
+        feedSelection == .briefing || (feedSelection != .alerts && settings.articleDisplayMode == .card)
+    }
+
+    private var showsPage: Bool { ReaderLayout.showsPage(posture: posture, wantsPage: wantsPage) }
+
+    private struct LayoutState: Equatable {
+        var posture: ReaderLayout.Posture
+        var wantsPage: Bool
+    }
+
+    private var layoutState: LayoutState { LayoutState(posture: posture, wantsPage: wantsPage) }
+
+    /// Changement de posture (pliage / dépliage / demi-pliage de l'iPhone Duo, redimensionnement
+    /// iPad) ou de mode de lecture (Briefing, mode carte) : déplié, liste + lecteur ou page
+    /// pleine largeur ; plié paysage, comportement système ; demi-plié, lecteur sur les deux
+    /// écrans ; plié portrait, on reste sur l'article ouvert, sinon sur la liste.
+    private func applyLayout(from: LayoutState?, to: LayoutState) {
         guard windowWidth > 0 else { return }   // lancement : attendre la première mesure
         let hasSelection = vm.selectedArticle != nil
         if let columns = ReaderLayout.columnsOnTransition(
-            from: from, to: to, windowWidth: windowWidth, hasSelection: hasSelection
+            from: from?.posture, to: to.posture,
+            wantedPage: from?.wantsPage ?? false, wantsPage: to.wantsPage,
+            windowWidth: windowWidth, hasSelection: hasSelection
         ) {
             switch columns {
             case .all: columnVisibility = .all
@@ -253,9 +358,117 @@ struct ContentView: View {
             case .system: columnVisibility = .automatic
             }
         }
-        if ReaderLayout.compactColumnAfterFolding(from: from, to: to, hasSelection: hasSelection) == .reader {
-            preferredCompactColumn = .detail
+        switch ReaderLayout.compactColumnAfterFolding(from: from?.posture, to: to.posture, hasSelection: hasSelection) {
+        case .reader: preferredCompactColumn = .detail
+        case .list: preferredCompactColumn = .content
+        case .sidebar: preferredCompactColumn = .sidebar
+        case nil: break
         }
+    }
+
+    /// Tap sur une carte de la page : l'article s'ouvre dans le lecteur (pager), à la place de
+    /// la page ; le bouton retour de la barre y ramène.
+    private func openFromPage(_ article: Article) {
+        selectedId = article.id
+        vm.select(article)
+    }
+
+    private func closeArticle() {
+        vm.selectedArticle = nil
+        selectedId = nil
+    }
+
+    // MARK: - Affiche en tente (iPhone Duo)
+
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// Échantillon de charnière : alimente le détecteur, applique un éventuel changement de
+    /// posture, puis programme la réévaluation (l'angle immobile ne publie plus d'événement).
+    private func ingestTentSample(_ hinge: TentHinge, angle: Double) {
+        let wasTent = tentDetector.isTent
+        _ = tentDetector.ingest(hinge, angle: angle, at: Self.uptime)
+        tentPostureChanged(from: wasTent)
+
+        tentReevaluation?.cancel()
+        tentReevaluation = nil
+        guard !tentDetector.isTent, let deadline = tentDetector.pendingDeadline else { return }
+        tentReevaluation = Task {
+            try? await Task.sleep(for: .seconds(max(0, deadline - Self.uptime)))
+            guard !Task.isCancelled else { return }
+            let wasTent = tentDetector.isTent
+            _ = tentDetector.reevaluate(at: Self.uptime)
+            tentPostureChanged(from: wasTent)
+        }
+    }
+
+    private func tentPostureChanged(from wasTent: Bool) {
+        switch (wasTent, tentDetector.isTent) {
+        case (false, true): enterTent()
+        case (true, false): exitTent()
+        default: break
+        }
+    }
+
+    /// Entrée en tente : lot d'articles chargé hors du MainActor (cf. `TentBillboardPool`), puis
+    /// décision de la session — seulement si la tente n'a pas été quittée pendant le chargement.
+    private func enterTent() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        tentEntry?.cancel()
+        tentEntry = Task {
+            let feedIDs = (try? SubscriptionStore(context: modelContext).subscribedFeedIDs()) ?? []
+            let pool = await TentBillboardPool.load(feedIDs: feedIDs, container: modelContext.container)
+            guard !Task.isCancelled, tentDetector.isTent else { return }
+            tentPool = pool
+            tentSession.enterTent(
+                at: Self.uptime, mode: settings.tentBillboardMode, power: tentPower, poolIsEmpty: pool.isEmpty
+            )
+        }
+    }
+
+    /// Sortie de tente (refermé en main ou ouvert) : ouvre l'article affiché s'il l'a été assez
+    /// longtemps (cf. `TentBillboardSession.exitTent`).
+    private func exitTent() {
+        tentEntry?.cancel()
+        tentEntry = nil
+        let id = tentSession.exitTent(at: Self.uptime)
+        UIDevice.current.isBatteryMonitoringEnabled = false
+        tentPool = []
+        if let id { openTentArticle(id) }
+    }
+
+    /// Abandon silencieux de la tente (passage en arrière-plan) : aucun article ouvert.
+    private func resetTent() {
+        tentReevaluation?.cancel()
+        tentReevaluation = nil
+        tentEntry?.cancel()
+        tentEntry = nil
+        tentDetector = TentPostureDetector()
+        tentSession = TentBillboardSession()
+        tentPool = []
+        UIDevice.current.isBatteryMonitoringEnabled = false
+    }
+
+    private var tentPower: TentPower {
+        let state = UIDevice.current.batteryState
+        return TentPower(
+            charging: state == .charging || state == .full,
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private func updateTentSession() {
+        tentSession.update(at: Self.uptime, mode: settings.tentBillboardMode, power: tentPower)
+    }
+
+    /// Tap ou sortie de tente : même chemin qu'une notification (`handle(.article)`), plus le
+    /// lecteur forcé — refermer en main ne change pas la posture, `applyLayout` ne passerait pas.
+    /// Article purgé entretemps : pas de plantage ni de lecteur vide, mais la portée passe sur
+    /// « Tous » (`openDeepLink` recharge avant de constater l'absence).
+    private func openTentArticle(_ id: String) {
+        vm.openDeepLink(articleID: id, context: modelContext)
+        feedSelection = .all
+        // Pas de lecteur vide si l'article n'a pas été trouvé.
+        if vm.selectedArticle?.id == id { preferredCompactColumn = .detail }
     }
     #endif
 
@@ -368,3 +581,38 @@ struct ContentView: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// Transmet chaque échantillon de charnière (statut + angle en radians) à `ContentView`, qui le
+/// donne à `TentPostureDetector`. Mêmes gardes que `FoldPosture.observingHinge` : sans le SDK
+/// iOS 27.1 (CI, Xcode 26) ou sur un appareil sans charnière, rien n'est observé.
+private struct TentHingeObserver: ViewModifier {
+    let onSample: (TentHinge, Double) -> Void
+
+    func body(content: Content) -> some View {
+        observingTentHinge(content)
+    }
+
+    @ViewBuilder
+    private func observingTentHinge(_ view: some View) -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            view.onHingeChange { _, context in
+                let hinge = context.hinge
+                let status: TentHinge = switch hinge?.status {
+                case .some(.closed): .closed
+                case .some(.partiallyOpen): .partiallyOpen
+                case .some(.fullyOpen): .fullyOpen
+                default: .unknown
+                }
+                onSample(status, hinge?.angle.radians ?? 0)
+            }
+        } else {
+            view
+        }
+        #else
+        view
+        #endif
+    }
+}
+#endif

@@ -43,3 +43,6 @@ TODOS.md
 .bmad-loop/runs/
 .bmad-loop/cache/
 .bmad-loop/policy.toml
+
+# Brainstorming mockups (superpowers visual companion)
+.superpowers/

@@ -245,12 +245,34 @@ Deux niveaux, tous deux iOS uniquement, sans aucune incidence sur macOS :
 | Déplié (portrait ou paysage), iPad | regular / regular | liste + lecteur ; les trois colonnes à partir de 1 080 pt |
 | Demi-plié | — | lecteur seul si un article est ouvert |
 
+Déplié à plat, le Briefing et le mode carte se lisent en **page pleine largeur** : colonne liste
+masquée (`.detailOnly`), page (`BriefingEditorialView` ou `ArticleCardPageView`) dans la zone de
+lecture, tap sur une carte → pager, bouton retour vers la page. La branche pager reste la
+première du `detail` et ne dépend pas de la taille, pour ne jamais être recréée au pliage.
+
 La largeur seule ne distingue pas plié et déplié (plié paysage 678 pt, déplié portrait
 669 pt) : c'est la classe verticale qui tranche. Les décisions ne s'appliquent qu'aux
 changements de posture (l'utilisateur garde la main sur le bouton des rubriques entre deux) et
 ne touchent que la *visibilité* des colonnes, jamais la structure de la split view — sinon
 SwiftUI recréerait les vues et la page du pager serait perdue au pliage.
 
+
+### iPhone Duo — affiche en tente
+
+Posé en tente, iOS garde l'app sur l'écran de façade et déclare la charnière `closed` : seul
+l'angle (≈ 0,5–0,9 rad) distingue la tente du téléphone fermé en main (mesuré sur l'appareil le
+2026-12-02). L'écran de façade devient alors une affiche façon Apple TV.
+
+| Niveau | Fichier | Rôle |
+|---|---|---|
+| Détection | `Views/TentPostureDetector.swift` | Type pur (`TentPostureDetectorTests`) : `closed` + angle stable (± 0,1 rad) entre 0,35 et 1,4 rad pendant 1 s → tente ; sortie si statut ≠ `closed` ou angle ≤ 0,17 rad |
+| Règles | `Views/TentBillboardSession.swift` | Type pur (`TentBillboardSessionTests`) : affichage, limite 10 min sur batterie, économie d'énergie, tap (ouvre l'article puis suspend l'affiche jusqu'à la sortie), article ouvert à la sortie si affiché ≥ 3 s, lot photos d'abord ≤ 20 |
+| Vue | `Views/TentBillboardView.swift` | Affiche plein écran (photo, dégradé, source · heure, titre), rotation 8 s, balayage ; lot chargé dans un `ModelContext` d'arrière-plan (`TentBillboardPool`) |
+| Branchement | `Views/ContentView.swift` | `TentHingeObserver` (mêmes gardes que `FoldPosture`), overlay, `isIdleTimerDisabled` seulement pendant l'affiche au premier plan, ouverture via `openDeepLink` + lecteur forcé, oubli de la tente en arrière-plan |
+
+Réglage « Affiche en tente » (`AppSettings.tentBillboardMode`) : toujours sur secteur et 10 min
+sur batterie (défaut), sans limite, ou seulement sur secteur. Les articles de l'affiche ne sont
+pas marqués lus.
 ### Sync iCloud (SwiftData + CloudKit)
 
 Le `ModelContainer` est configuré avec `ModelConfiguration(cloudKitDatabase: .automatic)` : la sync

@@ -292,7 +292,8 @@ struct ContentView: View {
                     ArticlePagerView(vm: vm)   // swipe horizontal entre articles
                         .toolbar {
                             // Demi-plié aussi : seul chemin vers l'accueil (« une » + titres).
-                            if showsPage || posture == .tabletop {
+                            // Pas en Alertes : fermer n'y mène à aucun accueil (colonnes inchangées).
+                            if showsPage || wantsTabletopHome {
                                 ToolbarItem(placement: .topBarLeading) {
                                     Button {
                                         closeArticle()

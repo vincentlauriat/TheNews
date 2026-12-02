@@ -25,10 +25,34 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @State private var windowWidth: CGFloat = 0
+
+    // Affiche en tente (iPhone Duo) : cf. `TentPostureDetector`, `TentBillboardSession`.
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tentDetector = TentPostureDetector()
+    @State private var tentSession = TentBillboardSession()
+    @State private var tentPool: [Article] = []
+    /// Réévaluation à `pendingDeadline` quand la charnière ne publie plus rien (angle immobile).
+    @State private var tentReevaluation: Task<Void, Never>?
+    /// Chargement du lot à l'entrée en tente, annulé si la tente est quittée avant la fin.
+    @State private var tentEntry: Task<Void, Never>?
     #endif
 
     var body: some View {
         splitView
+        #if os(iOS)
+        // Sur la vue partagée, au-dessus des barres d'outils : l'affiche couvre tout l'écran.
+        .overlay {
+            if tentSession.isShowing {
+                TentBillboardView(
+                    articles: tentPool,
+                    onCurrentChange: { tentSession.show(articleID: $0) },
+                    onTap: { if let id = tentSession.tap() { openTentArticle(id) } }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: tentSession.isShowing)
+        #endif
         .task { await loadInitialContentIfNeeded() }
         .task { await requestNotificationsIfNeeded() }
         #if os(iOS)
@@ -48,6 +72,34 @@ struct ContentView: View {
             }
         }
         .onChange(of: layoutState) { old, new in applyLayout(from: old, to: new) }
+        .modifier(TentHingeObserver(onSample: ingestTentSample))
+        // Écran maintenu allumé seulement pendant l'affiche, app au premier plan.
+        .onChange(of: tentSession.isShowing && scenePhase == .active, initial: true) { _, keepAwake in
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Retour au premier plan : la limite batterie a pu expirer en arrière-plan.
+            if phase == .active { updateTentSession() }
+        }
+        .task(id: tentSession.isShowing) {
+            // Limite des 10 min sur batterie : vérifiée périodiquement tant que l'affiche est là.
+            guard tentSession.isShowing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { break }
+                updateTentSession()
+            }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: UIDevice.batteryStateDidChangeNotification) {
+                updateTentSession()
+            }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange) {
+                updateTentSession()
+            }
+        }
         #endif
         #if os(macOS)
         .task { await runPeriodicRefresh() }
@@ -318,6 +370,86 @@ struct ContentView: View {
         vm.selectedArticle = nil
         selectedId = nil
     }
+
+    // MARK: - Affiche en tente (iPhone Duo)
+
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// Échantillon de charnière : alimente le détecteur, applique un éventuel changement de
+    /// posture, puis programme la réévaluation (l'angle immobile ne publie plus d'événement).
+    private func ingestTentSample(_ hinge: TentHinge, angle: Double) {
+        let wasTent = tentDetector.isTent
+        _ = tentDetector.ingest(hinge, angle: angle, at: Self.uptime)
+        tentPostureChanged(from: wasTent)
+
+        tentReevaluation?.cancel()
+        tentReevaluation = nil
+        guard !tentDetector.isTent, let deadline = tentDetector.pendingDeadline else { return }
+        tentReevaluation = Task {
+            try? await Task.sleep(for: .seconds(max(0, deadline - Self.uptime)))
+            guard !Task.isCancelled else { return }
+            let wasTent = tentDetector.isTent
+            _ = tentDetector.reevaluate(at: Self.uptime)
+            tentPostureChanged(from: wasTent)
+        }
+    }
+
+    private func tentPostureChanged(from wasTent: Bool) {
+        switch (wasTent, tentDetector.isTent) {
+        case (false, true): enterTent()
+        case (true, false): exitTent()
+        default: break
+        }
+    }
+
+    /// Entrée en tente : lot d'articles chargé hors du MainActor (cf. `TentBillboardPool`), puis
+    /// décision de la session — seulement si la tente n'a pas été quittée pendant le chargement.
+    private func enterTent() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        tentEntry?.cancel()
+        tentEntry = Task {
+            let feedIDs = (try? SubscriptionStore(context: modelContext).subscribedFeedIDs()) ?? []
+            let pool = await TentBillboardPool.load(feedIDs: feedIDs, container: modelContext.container)
+            guard !Task.isCancelled, tentDetector.isTent else { return }
+            tentPool = pool
+            tentSession.enterTent(
+                at: Self.uptime, mode: settings.tentBillboardMode, power: tentPower, poolIsEmpty: pool.isEmpty
+            )
+        }
+    }
+
+    /// Sortie de tente (refermé en main ou ouvert) : ouvre l'article affiché s'il l'a été assez
+    /// longtemps (cf. `TentBillboardSession.exitTent`).
+    private func exitTent() {
+        tentEntry?.cancel()
+        tentEntry = nil
+        let id = tentSession.exitTent(at: Self.uptime)
+        UIDevice.current.isBatteryMonitoringEnabled = false
+        tentPool = []
+        if let id { openTentArticle(id) }
+    }
+
+    private var tentPower: TentPower {
+        let state = UIDevice.current.batteryState
+        return TentPower(
+            charging: state == .charging || state == .full,
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private func updateTentSession() {
+        tentSession.update(at: Self.uptime, mode: settings.tentBillboardMode, power: tentPower)
+    }
+
+    /// Tap ou sortie de tente : même chemin qu'une notification (`handle(.article)`), plus le
+    /// lecteur forcé — refermer en main ne change pas la posture, `applyLayout` ne passerait pas.
+    /// Article purgé entretemps : `openDeepLink` ne trouve rien et laisse l'app telle quelle.
+    private func openTentArticle(_ id: String) {
+        vm.openDeepLink(articleID: id, context: modelContext)
+        feedSelection = .all
+        // Pas de lecteur vide si l'article n'a pas été trouvé.
+        if vm.selectedArticle?.id == id { preferredCompactColumn = .detail }
+    }
     #endif
 
     private var sidebar: some View {
@@ -429,3 +561,38 @@ struct ContentView: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// Transmet chaque échantillon de charnière (statut + angle en radians) à `ContentView`, qui le
+/// donne à `TentPostureDetector`. Mêmes gardes que `FoldPosture.observingHinge` : sans le SDK
+/// iOS 27.1 (CI, Xcode 26) ou sur un appareil sans charnière, rien n'est observé.
+private struct TentHingeObserver: ViewModifier {
+    let onSample: (TentHinge, Double) -> Void
+
+    func body(content: Content) -> some View {
+        observingTentHinge(content)
+    }
+
+    @ViewBuilder
+    private func observingTentHinge(_ view: some View) -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            view.onHingeChange { _, context in
+                let hinge = context.hinge
+                let status: TentHinge = switch hinge?.status {
+                case .some(.closed): .closed
+                case .some(.partiallyOpen): .partiallyOpen
+                case .some(.fullyOpen): .fullyOpen
+                default: .unknown
+                }
+                onSample(status, hinge?.angle.radians ?? 0)
+            }
+        } else {
+            view
+        }
+        #else
+        view
+        #endif
+    }
+}
+#endif

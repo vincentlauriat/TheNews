@@ -11,6 +11,9 @@ struct BriefingEditorialView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.modelContext) private var modelContext
     @Bindable var vm: FeedViewModel
+    /// Ouverture d'une carte (image / titre). `nil` : Safari, comme sur macOS. Sur iOS déplié,
+    /// `ContentView` ouvre l'article dans le lecteur. « Lire l'article » ouvre toujours Safari.
+    var onOpen: ((Article) -> Void)? = nil
 
     private var lead: Article? { vm.articles.first }
     private var rest: [Article] { Array(vm.articles.dropFirst()) }
@@ -19,7 +22,7 @@ struct BriefingEditorialView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 if let lead {
-                    BriefingLeadCard(article: lead)
+                    BriefingLeadCard(article: lead, onOpen: onOpen)
                 }
                 if !rest.isEmpty {
                     LazyVGrid(
@@ -27,7 +30,7 @@ struct BriefingEditorialView: View {
                         spacing: 22
                     ) {
                         ForEach(rest) { article in
-                            BriefingSecondaryCard(article: article)
+                            BriefingSecondaryCard(article: article, onOpen: onOpen)
                         }
                     }
                 }
@@ -97,10 +100,11 @@ private struct BriefingLeadCard: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.modelContext) private var modelContext
     @Bindable var article: Article
+    var onOpen: ((Article) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Button(action: open) { heroImage }
+            Button(action: openCard) { heroImage }
                 .buttonStyle(.plain)
                 .accessibilityLabel(article.title)   // heroImage seul n'a aucun texte à énoncer
 
@@ -195,6 +199,10 @@ private struct BriefingLeadCard: View {
         openURL(article.link)
         article.isRead = true
     }
+
+    private func openCard() {
+        if let onOpen { onOpen(article) } else { open() }
+    }
 }
 
 /// Carte secondaire, plus compacte : image, titre, chapô tronqué, méta et
@@ -205,10 +213,11 @@ private struct BriefingSecondaryCard: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.modelContext) private var modelContext
     @Bindable var article: Article
+    var onOpen: ((Article) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button(action: open) {
+            Button(action: openCard) {
                 VStack(alignment: .leading, spacing: 10) {
                     thumbnail
                     HStack(spacing: 6) {
@@ -331,5 +340,9 @@ private struct BriefingSecondaryCard: View {
     private func open() {
         openURL(article.link)
         article.isRead = true
+    }
+
+    private func openCard() {
+        if let onOpen { onOpen(article) } else { open() }
     }
 }

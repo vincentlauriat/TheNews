@@ -74,8 +74,48 @@ final class ReaderLayoutTests: XCTestCase {
         XCTAssertEqual(L.compactColumnAfterFolding(from: .shortLandscape, to: .compact, hasSelection: true), .reader)
     }
 
-    func testFoldingWithoutArticleOrAtLaunchLeavesTheStackAlone() {
-        XCTAssertNil(L.compactColumnAfterFolding(from: .unfolded, to: .compact, hasSelection: false))
+    /// Replier depuis une page pleine largeur sans article : la liste, pas une zone vide.
+    func testFoldingWithoutArticleShowsTheList() {
+        XCTAssertEqual(L.compactColumnAfterFolding(from: .unfolded, to: .compact, hasSelection: false), .list)
+    }
+
+    func testLaunchingFoldedLeavesTheStackAlone() {
         XCTAssertNil(L.compactColumnAfterFolding(from: nil, to: .compact, hasSelection: true))
+    }
+
+    // MARK: Pages pleine largeur (H2)
+
+    func testPageOnlyWhenUnfolded() {
+        XCTAssertTrue(L.showsPage(posture: .unfolded, wantsPage: true))
+        XCTAssertFalse(L.showsPage(posture: .unfolded, wantsPage: false))
+        XCTAssertFalse(L.showsPage(posture: .tabletop, wantsPage: true))
+        XCTAssertFalse(L.showsPage(posture: .shortLandscape, wantsPage: true))
+        XCTAssertFalse(L.showsPage(posture: .compact, wantsPage: true))
+    }
+
+    func testUnfoldedPageHidesListColumn() {
+        XCTAssertEqual(L.columns(for: .unfolded, wantsPage: true, windowWidth: 669, hasSelection: false), .readerOnly)
+        XCTAssertEqual(L.columns(for: .unfolded, wantsPage: true, windowWidth: 1_210, hasSelection: true), .readerOnly)
+    }
+
+    /// Passer au Briefing ou au mode carte en restant déplié change les colonnes, même si la
+    /// posture ne bouge pas.
+    func testEnteringAndLeavingPageModeWhileUnfolded() {
+        XCTAssertEqual(
+            L.columnsOnTransition(from: .unfolded, to: .unfolded, wantedPage: false, wantsPage: true,
+                                  windowWidth: 951, hasSelection: false),
+            .readerOnly
+        )
+        XCTAssertEqual(
+            L.columnsOnTransition(from: .unfolded, to: .unfolded, wantedPage: true, wantsPage: false,
+                                  windowWidth: 951, hasSelection: false),
+            .listAndReader
+        )
+    }
+
+    func testHalfFoldedAndFoldedLandscapeIgnorePageMode() {
+        XCTAssertEqual(L.columns(for: .tabletop, wantsPage: true, windowWidth: 951, hasSelection: true), .readerOnly)
+        XCTAssertEqual(L.columns(for: .tabletop, wantsPage: true, windowWidth: 951, hasSelection: false), .listAndReader)
+        XCTAssertEqual(L.columns(for: .shortLandscape, wantsPage: true, windowWidth: 678, hasSelection: false), .system)
     }
 }

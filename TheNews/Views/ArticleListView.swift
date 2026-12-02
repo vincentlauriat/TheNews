@@ -39,56 +39,8 @@ struct ArticleListView: View {
         }
         .navigationTitle(vm.title(settings.t))
         .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    selectedId = nil
-                    Task {
-                        await vm.generateDigest(
-                            lang: settings.effectiveLang,
-                            length: settings.digestLength,
-                            format: settings.digestFormat,
-                            tone: settings.digestTone,
-                            count: settings.digestCount
-                        )
-                    }
-                } label: {
-                    Label(settings.t("digest"), systemImage: "sparkles")
-                }
-                .disabled(vm.filtered.isEmpty || vm.isGeneratingDigest)
-                .help(settings.t("digest"))
-            }
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    vm.markAllRead(context: modelContext)
-                } label: {
-                    Label(settings.t("mark_all_read"), systemImage: "checkmark.circle")
-                }
-                .disabled(vm.articles.allSatisfy(\.isRead))
-                .help(settings.t("mark_all_read"))
-            }
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    Task { await vm.refresh(context: modelContext, lang: settings.effectiveLang) }
-                } label: {
-                    if vm.isLoading {
-                        ProgressView().scaleEffect(0.65)
-                    } else {
-                        Label(settings.t("refresh"), systemImage: "arrow.clockwise")
-                    }
-                }
-                .disabled(vm.isLoading)
-                .help(settings.t("refresh_help"))
-            }
-            ToolbarItem(placement: .automatic) {
-                Picker(settings.t("display_mode_list"), selection: $settings.articleDisplayModeRaw) {
-                    ForEach(ArticleDisplayMode.allCases) { mode in
-                        Label(settings.t(mode.titleKey), systemImage: mode.icon)
-                            .tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+            ArticleListToolbar(vm: vm, settings: settings, context: modelContext) {
+                selectedId = nil
             }
         }
         .overlay {
@@ -163,29 +115,7 @@ struct ArticleListView: View {
     }
 
     private var cardGrid: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                ForEach(vm.grouped, id: \.key) { group in
-                    Section {
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: 14)],
-                            spacing: 14
-                        ) {
-                            ForEach(group.items) { article in
-                                ArticleCardView(article: article, isSelected: isCardSelected(article))
-                                    .id(article.id)
-                                    .onTapGesture { handleCardTap(article) }
-                            }
-                        }
-                    } header: {
-                        Text(settings.t(group.key))
-                            .font(.headline)
-                            .padding(.top, 4)
-                    }
-                }
-            }
-            .padding(14)
-        }
+        ArticleCardGrid(vm: vm, isSelected: isCardSelected, onTap: handleCardTap)
     }
 
     private func isCardSelected(_ article: Article) -> Bool {
@@ -255,3 +185,132 @@ struct ArticleListView: View {
     }
     #endif
 }
+
+/// Grille de cartes groupée par date. Partagée entre la colonne liste (`ArticleListView`, mode
+/// carte) et la page pleine largeur iOS (`ArticleCardPageView`, iPhone Duo déplié / iPad).
+struct ArticleCardGrid: View {
+    @Environment(AppSettings.self) private var settings
+    var vm: FeedViewModel
+    var isSelected: (Article) -> Bool
+    var onTap: (Article) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                ForEach(vm.grouped, id: \.key) { group in
+                    Section {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: 14)],
+                            spacing: 14
+                        ) {
+                            ForEach(group.items) { article in
+                                ArticleCardView(article: article, isSelected: isSelected(article))
+                                    .id(article.id)
+                                    .onTapGesture { onTap(article) }
+                            }
+                        }
+                    } header: {
+                        Text(settings.t(group.key))
+                            .font(.headline)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+            .padding(14)
+        }
+    }
+}
+
+/// Barre d'outils de la liste (synthèse, tout marquer lu, rafraîchir, liste / cartes).
+/// Partagée avec la page pleine largeur iOS : la colonne liste y est masquée, ses commandes
+/// doivent donc rester accessibles depuis la page — sinon impossible de repasser en mode liste.
+struct ArticleListToolbar: ToolbarContent {
+    var vm: FeedViewModel
+    @Bindable var settings: AppSettings
+    var context: ModelContext
+    /// Appelé avant de lancer la synthèse (désélection de l'article courant).
+    var onDigest: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            Button {
+                onDigest()
+                Task {
+                    await vm.generateDigest(
+                        lang: settings.effectiveLang,
+                        length: settings.digestLength,
+                        format: settings.digestFormat,
+                        tone: settings.digestTone,
+                        count: settings.digestCount
+                    )
+                }
+            } label: {
+                Label(settings.t("digest"), systemImage: "sparkles")
+            }
+            .disabled(vm.filtered.isEmpty || vm.isGeneratingDigest)
+            .help(settings.t("digest"))
+        }
+        ToolbarItem(placement: .automatic) {
+            Button {
+                vm.markAllRead(context: context)
+            } label: {
+                Label(settings.t("mark_all_read"), systemImage: "checkmark.circle")
+            }
+            .disabled(vm.articles.allSatisfy(\.isRead))
+            .help(settings.t("mark_all_read"))
+        }
+        ToolbarItem(placement: .automatic) {
+            Button {
+                Task { await vm.refresh(context: context, lang: settings.effectiveLang) }
+            } label: {
+                if vm.isLoading {
+                    ProgressView().scaleEffect(0.65)
+                } else {
+                    Label(settings.t("refresh"), systemImage: "arrow.clockwise")
+                }
+            }
+            .disabled(vm.isLoading)
+            .help(settings.t("refresh_help"))
+        }
+        ToolbarItem(placement: .automatic) {
+            Picker(settings.t("display_mode_list"), selection: $settings.articleDisplayModeRaw) {
+                ForEach(ArticleDisplayMode.allCases) { mode in
+                    Label(settings.t(mode.titleKey), systemImage: mode.icon)
+                        .tag(mode.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+}
+
+#if os(iOS)
+/// Mode carte en page pleine largeur (iPhone Duo déplié, iPad) : affichée dans la zone de
+/// lecture, colonne liste masquée (cf. `ReaderLayout.showsPage`). Le tap ouvre l'article dans
+/// le lecteur, comme en mode liste.
+struct ArticleCardPageView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.modelContext) private var modelContext
+    var vm: FeedViewModel
+    var onOpen: (Article) -> Void
+
+    var body: some View {
+        ArticleCardGrid(vm: vm, isSelected: { _ in false }, onTap: onOpen)
+            .navigationTitle(vm.title(settings.t))
+            .toolbar {
+                ArticleListToolbar(vm: vm, settings: settings, context: modelContext) {}
+            }
+            .overlay {
+                if vm.articles.isEmpty && !vm.isLoading {
+                    ContentUnavailableView(
+                        settings.t("no_items_title"),
+                        systemImage: "newspaper",
+                        description: Text(settings.t("no_items_desc"))
+                    )
+                }
+            }
+    }
+}
+#endif

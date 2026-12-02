@@ -59,28 +59,43 @@ enum ReaderLayout {
         return vertical == .compact ? .shortLandscape : .unfolded
     }
 
+    /// Page pleine largeur (Briefing « une », grille de cartes) affichée dans la zone de lecture
+    /// à la place du triptyque — uniquement déplié à plat : en demi-plié et en plié paysage, la
+    /// disposition H1 validée sur l'appareil reste inchangée.
+    static func showsPage(posture: Posture, wantsPage: Bool) -> Bool {
+        posture == .unfolded && wantsPage
+    }
+
     /// Colonnes voulues pour une posture, ou `nil` en largeur compacte (pile gérée par
-    /// `compactColumnAfterFolding`).
-    static func columns(for posture: Posture, windowWidth: CGFloat, hasSelection: Bool) -> Columns? {
+    /// `compactColumnAfterFolding`). `wantsPage` : la rubrique / le mode se lisent en page
+    /// (Briefing, mode carte).
+    static func columns(for posture: Posture, wantsPage: Bool = false, windowWidth: CGFloat, hasSelection: Bool) -> Columns? {
+        if showsPage(posture: posture, wantsPage: wantsPage) { return .readerOnly }
         switch posture {
-        case .compact: nil
-        case .shortLandscape: .system
-        case .unfolded: windowWidth >= threeColumnMinWidth ? .all : .listAndReader
-        case .tabletop: hasSelection ? .readerOnly : .listAndReader
+        case .compact: return nil
+        case .shortLandscape: return .system
+        case .unfolded: return windowWidth >= threeColumnMinWidth ? .all : .listAndReader
+        case .tabletop: return hasSelection ? .readerOnly : .listAndReader
         }
     }
 
-    /// Colonnes à imposer quand la posture change, ou `nil` pour ne rien imposer. N'agit
-    /// qu'aux transitions : entre deux, l'utilisateur garde la main sur le bouton des rubriques.
-    static func columnsOnTransition(from: Posture?, to: Posture, windowWidth: CGFloat, hasSelection: Bool) -> Columns? {
-        guard from != to else { return nil }
-        return columns(for: to, windowWidth: windowWidth, hasSelection: hasSelection)
+    /// Colonnes à imposer quand la posture ou le mode de lecture (page ou non) change, ou
+    /// `nil` pour ne rien imposer. N'agit qu'aux transitions : entre deux, l'utilisateur garde
+    /// la main sur le bouton des rubriques.
+    static func columnsOnTransition(
+        from: Posture?, to: Posture,
+        wantedPage: Bool = false, wantsPage: Bool = false,
+        windowWidth: CGFloat, hasSelection: Bool
+    ) -> Columns? {
+        guard from != to || wantedPage != wantsPage else { return nil }
+        return columns(for: to, wantsPage: wantsPage, windowWidth: windowWidth, hasSelection: hasSelection)
     }
 
     /// Colonne à afficher après un pliage vers la largeur compacte : on garde l'article ouvert
-    /// plutôt que de revenir à la liste. Sans article, on laisse la pile où elle est (`nil`).
+    /// plutôt que de revenir à la liste ; sans article, la liste (et non une zone de lecture
+    /// vide, où la pile pourrait atterrir en quittant une page pleine largeur).
     static func compactColumnAfterFolding(from: Posture?, to: Posture, hasSelection: Bool) -> CompactColumn? {
-        guard to == .compact, let from, from != .compact, hasSelection else { return nil }
-        return .reader
+        guard to == .compact, let from, from != .compact else { return nil }
+        return hasSelection ? .reader : .list
     }
 }

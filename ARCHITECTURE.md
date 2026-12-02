@@ -245,6 +245,11 @@ Deux niveaux, tous deux iOS uniquement, sans aucune incidence sur macOS :
 | Déplié (portrait ou paysage), iPad | regular / regular | liste + lecteur ; les trois colonnes à partir de 1 080 pt |
 | Demi-plié | — | lecteur seul si un article est ouvert |
 
+Déplié à plat, le Briefing et le mode carte se lisent en **page pleine largeur** : colonne liste
+masquée (`.detailOnly`), page (`BriefingEditorialView` ou `ArticleCardPageView`) dans la zone de
+lecture, tap sur une carte → pager, bouton retour vers la page. La branche pager reste la
+première du `detail` et ne dépend pas de la taille, pour ne jamais être recréée au pliage.
+
 La largeur seule ne distingue pas plié et déplié (plié paysage 678 pt, déplié portrait
 669 pt) : c'est la classe verticale qui tranche. Les décisions ne s'appliquent qu'aux
 changements de posture (l'utilisateur garde la main sur le bouton des rubriques entre deux) et

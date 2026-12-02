@@ -39,15 +39,15 @@ struct ContentView: View {
             windowWidth = width
             if previousWidth == 0 {
                 // Première mesure = lancement : la largeur est enfin connue.
-                applyPosture(from: nil, to: posture)
+                applyLayout(from: nil, to: layoutState)
             } else if posture == .unfolded,
                       (previousWidth >= ReaderLayout.threeColumnMinWidth) != (width >= ReaderLayout.threeColumnMinWidth) {
                 // Redimensionnement iPad qui franchit le seuil des trois colonnes : la classe de
                 // taille change avant la largeur, la décision prise alors l'a été sur l'ancienne.
-                applyPosture(from: nil, to: posture)
+                applyLayout(from: nil, to: layoutState)
             }
         }
-        .onChange(of: posture) { old, new in applyPosture(from: old, to: new) }
+        .onChange(of: layoutState) { old, new in applyLayout(from: old, to: new) }
         #endif
         #if os(macOS)
         .task { await runPeriodicRefresh() }
@@ -219,8 +219,29 @@ struct ContentView: View {
                     .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 460)
             }
         } detail: {
+            // Le pager en premier et indépendant de la taille : plier / déplier ne doit jamais
+            // le recréer (perte de la page en cours). Seul le contenu « sans article » dépend
+            // de la posture : page pleine largeur une fois déplié, sinon l'invite habituelle.
             if vm.selectedArticle != nil {
                 ArticlePagerView(vm: vm)   // swipe horizontal entre articles
+                    .toolbar {
+                        if showsPage {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button {
+                                    closeArticle()
+                                } label: {
+                                    Label(vm.title(settings.t), systemImage: "chevron.backward")
+                                        .labelStyle(.titleAndIcon)
+                                }
+                            }
+                        }
+                    }
+            } else if showsPage {
+                if feedSelection == .briefing {
+                    BriefingEditorialView(vm: vm, onOpen: openFromPage)
+                } else {
+                    ArticleCardPageView(vm: vm, onOpen: openFromPage)
+                }
             } else {
                 EmptySelectionView()
             }
@@ -240,11 +261,32 @@ struct ContentView: View {
     /// Pliage / dépliage / demi-pliage (iPhone Duo) ou redimensionnement (iPad) : déplié, liste
     /// + lecteur ; plié paysage, comportement système ; demi-plié, lecteur sur les deux écrans ;
     /// plié portrait, on reste sur l'article ouvert au lieu de revenir à la liste.
-    private func applyPosture(from: ReaderLayout.Posture?, to: ReaderLayout.Posture) {
+    /// Le Briefing et le mode carte se lisent en page pleine largeur une fois déplié (comme sur
+    /// macOS). Les Alertes gardent leur liste dédiée.
+    private var wantsPage: Bool {
+        feedSelection == .briefing || (feedSelection != .alerts && settings.articleDisplayMode == .card)
+    }
+
+    private var showsPage: Bool { ReaderLayout.showsPage(posture: posture, wantsPage: wantsPage) }
+
+    private struct LayoutState: Equatable {
+        var posture: ReaderLayout.Posture
+        var wantsPage: Bool
+    }
+
+    private var layoutState: LayoutState { LayoutState(posture: posture, wantsPage: wantsPage) }
+
+    /// Changement de posture (pliage / dépliage / demi-pliage de l'iPhone Duo, redimensionnement
+    /// iPad) ou de mode de lecture (Briefing, mode carte) : déplié, liste + lecteur ou page
+    /// pleine largeur ; plié paysage, comportement système ; demi-plié, lecteur sur les deux
+    /// écrans ; plié portrait, on reste sur l'article ouvert, sinon sur la liste.
+    private func applyLayout(from: LayoutState?, to: LayoutState) {
         guard windowWidth > 0 else { return }   // lancement : attendre la première mesure
         let hasSelection = vm.selectedArticle != nil
         if let columns = ReaderLayout.columnsOnTransition(
-            from: from, to: to, windowWidth: windowWidth, hasSelection: hasSelection
+            from: from?.posture, to: to.posture,
+            wantedPage: from?.wantsPage ?? false, wantsPage: to.wantsPage,
+            windowWidth: windowWidth, hasSelection: hasSelection
         ) {
             switch columns {
             case .all: columnVisibility = .all
@@ -253,9 +295,24 @@ struct ContentView: View {
             case .system: columnVisibility = .automatic
             }
         }
-        if ReaderLayout.compactColumnAfterFolding(from: from, to: to, hasSelection: hasSelection) == .reader {
-            preferredCompactColumn = .detail
+        switch ReaderLayout.compactColumnAfterFolding(from: from?.posture, to: to.posture, hasSelection: hasSelection) {
+        case .reader: preferredCompactColumn = .detail
+        case .list: preferredCompactColumn = .content
+        case .sidebar: preferredCompactColumn = .sidebar
+        case nil: break
         }
+    }
+
+    /// Tap sur une carte de la page : l'article s'ouvre dans le lecteur (pager), à la place de
+    /// la page ; le bouton retour de la barre y ramène.
+    private func openFromPage(_ article: Article) {
+        selectedId = article.id
+        vm.select(article)
+    }
+
+    private func closeArticle() {
+        vm.selectedArticle = nil
+        selectedId = nil
     }
     #endif
 

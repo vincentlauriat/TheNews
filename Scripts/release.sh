@@ -17,8 +17,10 @@
 # │                                                                            │
 # │ Updates are EdDSA-signed with the private key in the login keychain under  │
 # │ account "TheNews" (used by sign_update below). Its public half is         │
-# │ embedded as SUPublicEDKey in project.yml:                                  │
-# │     j665v9PJTV2rJXq9JJay5Ze4bUp46VIknS1itkuJu0w=                          │
+# │ embedded as SUPublicEDKey in project.yml (key regenerated 2026-12-03 for  │
+# │ 1.6.0 after the original was lost; backup: ~/Documents/SparkleKeys/       │
+# │ TheNews-sparkle-private-key.txt):                                          │
+# │     CECmoOCX3/mIy04HwXobb1uPghXOs22D6Vg3VZoOooA=                          │
 # │                                                                            │
 # │ NEVER run `generate_keys` again or import a new key into this account, and │
 # │ NEVER change SUPublicEDKey — every already-installed app would reject all  │

@@ -285,6 +285,34 @@ final class RSSParserTests: XCTestCase {
         XCTAssertNil(articles[0].imageURL)
     }
 
+    /// Un lecteur vidéo embarqué (YouTube, Vimeo, Dailymotion) annoncé dans
+    /// `media:content` sans `type` ni `medium` n'est pas une image : la vignette
+    /// échouerait. Le `media:thumbnail` du même article reste utilisé.
+    func testIgnoresVideoEmbedMediaContent() {
+        let embeds = [
+            "https://www.youtube.com/embed/abc123?feature=oembed",
+            "https://www.youtube-nocookie.com/embed/abc123",
+            "https://youtu.be/abc123",
+            "https://player.vimeo.com/video/123",
+            "https://www.dailymotion.com/embed/video/x8abc",
+        ]
+        for embed in embeds {
+            let xml = """
+            <?xml version="1.0"?>
+            <rss xmlns:media="http://search.yahoo.com/mrss/"><channel>
+            <item>
+              <title>Vidéo</title>
+              <link>https://example.com/video</link>
+              <media:content url="\(embed)"/>
+              <media:thumbnail url="https://example.com/vignette.jpg"/>
+            </item>
+            </channel></rss>
+            """
+            let articles = RSSParser.parse(Data(xml.utf8), feedID: "test.feed")
+            XCTAssertEqual(articles.first?.imageURL, URL(string: "https://example.com/vignette.jpg"), embed)
+        }
+    }
+
     // MARK: - Identité d'un article indépendante du schéma
 
     /// Cas réel constaté sur Calipia : WordPress sert le même article avec un `guid`

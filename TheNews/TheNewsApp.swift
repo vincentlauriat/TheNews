@@ -49,10 +49,13 @@ struct TheNewsApp: App {
                 #if os(macOS)
                 .task { _ = SparkleUpdater.shared }
                 .task { ScreenSaverInstaller.installOrUpdateIfNeeded() }
+                // Lien du widget : ouvert dans la fenêtre existante plutôt qu'une nouvelle.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 #endif
         }
         .modelContainer(modelContainer)
         #if os(macOS)
+        .handlesExternalEvents(matching: ["*"])
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
         .defaultSize(width: 960, height: 640)

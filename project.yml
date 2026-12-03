@@ -116,6 +116,11 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: ""
+        # Lien profond widget → article (`thenews://article?id=…`, cf. WidgetLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: fr.vincentlauriat.thenews
+            CFBundleURLSchemes:
+              - thenews
 
   # ---------------------------------------------------------------------------
   # Tests unitaires — hébergés dans l'app macOS (`@testable import TheNews`).
@@ -188,6 +193,11 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        # Lien profond widget → article (`thenews://article?id=…`, cf. WidgetLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: fr.vincentlauriat.thenews
+            CFBundleURLSchemes:
+              - thenews
         # Rafraîchissement en tâche de fond + notifications de veille (phase 4).
         UIBackgroundModes:
           - fetch

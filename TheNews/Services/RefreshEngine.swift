@@ -28,16 +28,20 @@ enum RefreshEngine {
         let store = FeedStore(context: context)
 
         // Téléchargement/parsing en parallèle ; on ignore les rubriques en erreur.
-        let results = await withTaskGroup(of: (String, [ParsedArticle])?.self) { group in
-            for feed in feeds {
+        // Ingestion dans l'ordre des abonnements (celui du catalogue), pas dans l'ordre
+        // d'arrivée réseau : quand deux rubriques publient le même article, c'est toujours la
+        // première du catalogue (la « Une ») qui le garde, puisque `feedID` n'est écrit qu'à
+        // l'insertion.
+        let results = await withTaskGroup(of: (Int, String, [ParsedArticle])?.self) { group in
+            for (index, feed) in feeds.enumerated() {
                 group.addTask {
                     guard let parsed = try? await service.fetch(feed) else { return nil }
-                    return (feed.id, parsed)
+                    return (index, feed.id, parsed)
                 }
             }
-            var out: [(String, [ParsedArticle])] = []
+            var out: [(Int, String, [ParsedArticle])] = []
             for await result in group { if let result { out.append(result) } }
-            return out
+            return out.sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
         }
 
         var matched: [Article] = []

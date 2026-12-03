@@ -55,6 +55,7 @@ struct ContentView: View {
         #endif
         .task { await loadInitialContentIfNeeded() }
         .task { await requestNotificationsIfNeeded() }
+        .onOpenURL(perform: openWidgetLink)
         #if os(iOS)
         .task { await listenForWatchOpenRequests() }
         .tracksTabletopPosture(isTabletop: $isTabletop)   // iPhone Duo demi-plié → cf. ArticleDetailView
@@ -573,6 +574,16 @@ struct ContentView: View {
             enabled: settings.briefingEnabled,
             hour: settings.briefingHour
         )
+    }
+
+    /// Tap sur un titre du widget (`thenews://article?id=…`) : même chemin qu'une notification.
+    private func openWidgetLink(_ url: URL) {
+        guard let id = WidgetLink.articleID(from: url) else { return }
+        #if os(iOS)
+        openArticleAnywhere(id)   // force aussi le lecteur en largeur compacte
+        #else
+        handle(.article(id: id))
+        #endif
     }
 
     /// Route un tap de notification vers sa destination (article précis ou écran Alertes).

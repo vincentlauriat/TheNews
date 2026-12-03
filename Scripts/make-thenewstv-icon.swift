@@ -222,8 +222,11 @@ for (w, h) in [(400, 240), (800, 480)] {
     write(renderFront(width: w, height: h, glyphScale: 0.86), to: "App Icon.imagestack/Front.imagestacklayer/Content.imageset/icon-front-\(w)x\(h).png")
 }
 
-// App Icon - App Store : 1280×768, à plat, opaque.
-write(renderFlat(width: 1280, height: 768, glyphScale: 0.86), to: "App Icon - App Store.imageset/icon-appstore-1280x768.png")
+// App Icon - App Store : 1280×768, en 3 couches comme l'icône de l'app (l'App Store exige
+// une icône tvOS en couches, `App Icon - App Store.imagestack`).
+write(renderBack(width: 1280, height: 768), to: "App Icon - App Store.imagestack/Back.imagestacklayer/Content.imageset/icon-appstore-back-1280x768.png")
+write(renderMiddle(width: 1280, height: 768), to: "App Icon - App Store.imagestack/Middle.imagestacklayer/Content.imageset/icon-appstore-middle-1280x768.png")
+write(renderFront(width: 1280, height: 768, glyphScale: 0.86), to: "App Icon - App Store.imagestack/Front.imagestacklayer/Content.imageset/icon-appstore-front-1280x768.png")
 
 // Top Shelf Image : 1920×720 @1x / 3840×1440 @2x — bannière, glyphe plus discret.
 write(renderFlat(width: 1920, height: 720, glyphScale: 0.5), to: "Top Shelf Image.imageset/top-shelf-1920x720.png")

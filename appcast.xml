@@ -6,16 +6,16 @@
     <description>TheNews release feed</description>
     <language>fr</language>
     <item>
-      <title>v1.6.0</title>
-      <pubDate>Thu, 03 Dec 2026 03:37:46 +0100</pubDate>
-      <sparkle:version>107</sparkle:version>
-      <sparkle:shortVersionString>1.6.0</sparkle:shortVersionString>
+      <title>v1.6.1</title>
+      <pubDate>Thu, 03 Dec 2026 07:07:47 +0100</pubDate>
+      <sparkle:version>113</sparkle:version>
+      <sparkle:shortVersionString>1.6.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/vincentlauriat/TheNews/releases/tag/v1.6.0</sparkle:releaseNotesLink>
+      <sparkle:releaseNotesLink>https://github.com/vincentlauriat/TheNews/releases/tag/v1.6.1</sparkle:releaseNotesLink>
       <enclosure
-        url="https://github.com/vincentlauriat/TheNews/releases/download/v1.6.0/TheNews-1.6.0.dmg"
+        url="https://github.com/vincentlauriat/TheNews/releases/download/v1.6.1/TheNews-1.6.1.dmg"
         type="application/octet-stream"
-        sparkle:edSignature="xCftPJcSUOT6j3xr73mCC4DCK/bh6TUK+QgGg2bGNKCAYRXnQ9C6GaQ8lgwZDXuDb2+DtKeW6djUhiK65N/hBw==" length="3685758" />
+        sparkle:edSignature="8d0lMSZil9DoGJRvz+sEAnpOxFonhxmrNr7BWCMtXPDJPiRzTM2xdM6mmhiz8W11bV0MYSd9JC1krjZ6okvDBQ==" length="3698981" />
     </item>
   </channel>
 </rss>

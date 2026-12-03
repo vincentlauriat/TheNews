@@ -181,8 +181,18 @@ extension Feed {
         numerama("cyberguerre", "Cyberguerre", "exclamationmark.shield", "cyberguerre"),
     ]
 
-    static let builtInCatalog: [Feed] =
-        leMondeCatalog + lesEchosCatalog + lopinionCatalog + calipiaCatalog + numeramaCatalog
+    /// Sources intégrées et leurs rubriques, dans l'ordre d'affichage : **seule** liste à
+    /// modifier pour ajouter une source (réglages iPhone, réglages montre, configuration
+    /// montre et `builtInCatalog` en dérivent).
+    static let builtInGroups: [(source: Source, feeds: [Feed])] = [
+        (Source.leMonde, leMondeCatalog),
+        (Source.lesEchos, lesEchosCatalog),
+        (Source.lopinion, lopinionCatalog),
+        (Source.calipia, calipiaCatalog),
+        (Source.numerama, numeramaCatalog),
+    ]
+
+    static let builtInCatalog: [Feed] = builtInGroups.flatMap(\.feeds)
 
     /// Flux ajoutés par l'utilisateur (`CustomFeed`), mis en cache pour un accès
     /// synchrone depuis `byID`/`catalog`. Rechargé par `CustomFeedStore.reloadCatalog()`

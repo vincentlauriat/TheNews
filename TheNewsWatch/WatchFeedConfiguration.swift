@@ -8,8 +8,7 @@ struct WatchFeedConfiguration: Equatable, Sendable {
     static let defaultFeedIDs = ["lemonde.une", "lesechos.economie"]
 
     static var availableFeeds: [Feed] {
-        Feed.leMondeCatalog + Feed.lesEchosCatalog + Feed.lopinionCatalog + Feed.calipiaCatalog
-            + Feed.numeramaCatalog
+        Feed.builtInCatalog
     }
 
     static func sanitizedFeedIDs(_ ids: [String]) -> [String] {

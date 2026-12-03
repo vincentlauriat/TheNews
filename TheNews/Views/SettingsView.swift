@@ -174,13 +174,7 @@ struct SettingsView: View {
 
     #if os(iOS)
     private var watchFeedGroups: [(source: Source, feeds: [Feed])] {
-        [
-            (Source.leMonde, Feed.leMondeCatalog),
-            (Source.lesEchos, Feed.lesEchosCatalog),
-            (Source.lopinion, Feed.lopinionCatalog),
-            (Source.calipia, Feed.calipiaCatalog),
-            (Source.numerama, Feed.numeramaCatalog)
-        ]
+        Feed.builtInGroups
     }
 
     private func watchFeedBinding(for feed: Feed) -> Binding<Bool> {

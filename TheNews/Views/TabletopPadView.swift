@@ -8,8 +8,9 @@ import SwiftData
 /// 2. « Aussi couvert par » : puces des autres sources, ouvertes **dans l'app** ;
 /// 3. « Ensuite » : les prochains titres de la liste.
 ///
-/// La navigation repose sur `vm.orderedArticles` (déjà en mémoire, aucun fetch) via
-/// `TabletopNavigator` ; sélectionner passe par `vm.select`, que le pager suit. Le pavé vit
+/// La navigation suit la même séquence que le balayage (`vm.pagerSequence(mode:)` selon le
+/// réglage tous / non lus, déjà en mémoire, aucun fetch) via `TabletopNavigator` : en mode
+/// « non lus », ◀ / ▶ et « Ensuite » sautent les articles déjà lus, comme le swipe ; sélectionner passe par `vm.select`, que le pager suit. Le pavé vit
 /// hors du pager : il ne glisse pas avec les pages.
 struct TabletopPadView: View {
     @Environment(AppSettings.self) private var settings
@@ -27,7 +28,7 @@ struct TabletopPadView: View {
     private static let maxDots = 7
 
     var body: some View {
-        let ordered = vm.orderedArticles
+        let ordered = vm.pagerSequence(mode: settings.swipeMode)
         let nav = TabletopNavigator(ids: ordered.map(\.id), current: article.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {

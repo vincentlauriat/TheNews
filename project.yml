@@ -67,7 +67,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         CODE_SIGN_ENTITLEMENTS: TheNews/TheNews.entitlements
@@ -108,7 +108,7 @@ targets:
         # Sparkle (auto-update). Clé publique du compte trousseau "TheNews" —
         # NE JAMAIS régénérer (voir l'avertissement en tête de Scripts/release.sh).
         SUFeedURL: "https://raw.githubusercontent.com/vincentlauriat/TheNews/main/appcast.xml"
-        SUPublicEDKey: "j665v9PJTV2rJXq9JJay5Ze4bUp46VIknS1itkuJu0w="
+        SUPublicEDKey: "CECmoOCX3/mIy04HwXobb1uPghXOs22D6Vg3VZoOooA="
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
         SUAutomaticallyUpdate: false
@@ -164,7 +164,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -224,7 +224,7 @@ targets:
         PRODUCT_NAME: TheNewsWidget
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews.widget
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -258,7 +258,7 @@ targets:
         PRODUCT_NAME: TheNewsWidgetMac
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews.macwidget
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         CODE_SIGN_STYLE: Automatic
@@ -293,7 +293,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         WATCHOS_DEPLOYMENT_TARGET: "10.0"
         TARGETED_DEVICE_FAMILY: "4"
@@ -341,7 +341,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews.tvos
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         TVOS_DEPLOYMENT_TARGET: "17.0"
         CODE_SIGN_ENTITLEMENTS: TheNewsTV/TheNewsTV.entitlements
@@ -385,7 +385,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: fr.vincentlauriat.thenews.screensaver
         WRAPPER_EXTENSION: saver
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.5.0"
+        MARKETING_VERSION: "1.6.0"
         CURRENT_PROJECT_VERSION: "1"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         CODE_SIGN_STYLE: Automatic

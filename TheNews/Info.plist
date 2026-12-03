@@ -31,7 +31,7 @@
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/vincentlauriat/TheNews/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>j665v9PJTV2rJXq9JJay5Ze4bUp46VIknS1itkuJu0w=</string>
+	<string>CECmoOCX3/mIy04HwXobb1uPghXOs22D6Vg3VZoOooA=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 </dict>

@@ -104,7 +104,8 @@ enum RSSParser {
             guard tag == "enclosure" || tag == "media:content" || tag == "media:thumbnail",
                   let url = attrs["url"],
                   attrs["type"].map({ $0.hasPrefix("image") }) ?? true,
-                  attrs["medium"].map({ $0 == "image" }) ?? true
+                  attrs["medium"].map({ $0 == "image" }) ?? true,
+                  !Self.isVideoEmbed(url)
             else { return }
 
             // `media:thumbnail` n'est retenu qu'à défaut de `enclosure` /
@@ -117,6 +118,21 @@ enum RSSParser {
             } else if imageURL == nil {
                 imageURL = url
             }
+        }
+
+        /// Lecteur vidéo embarqué (YouTube, Vimeo, Dailymotion) : certains flux le
+        /// publient dans `media:content` sans `type` ni `medium`. Ce n'est pas une image,
+        /// la vignette échouerait. On ne l'écarte que sur l'hôte et le chemin connus du
+        /// lecteur, pour ne rien retirer aux flux dont on ne peut pas vérifier les images
+        /// (Les Echos, protégé par Akamai).
+        static func isVideoEmbed(_ string: String) -> Bool {
+            guard let url = URL(string: string), let host = url.host?.lowercased() else { return false }
+            let path = url.path.lowercased()
+            if host == "youtu.be" || host.hasSuffix("youtube-nocookie.com") { return true }
+            if host.hasSuffix("youtube.com") { return path.hasPrefix("/embed/") || path == "/watch" }
+            if host == "player.vimeo.com" { return true }
+            if host.hasSuffix("dailymotion.com") { return path.hasPrefix("/embed/") }
+            return false
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
